@@ -12,3 +12,4 @@ wallpaper-backup.*
 release.properties
 *.jks
 *.keystore
+tv_backup/
