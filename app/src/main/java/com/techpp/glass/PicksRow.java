@@ -106,8 +106,10 @@ public class PicksRow extends ViewGroup {
 
     private void targets() {
         int n = getChildCount();
-        toX = new float[n];
-        toW = new float[n];
+        if (toX == null || toX.length != n) {
+            toX = new float[n];
+            toW = new float[n];
+        }
         for (int i = 0; i < n; i++) {
             if (i < anchor) {
                 toX[i] = LEFT - (anchor - i) * (SMALL_W + GAP);

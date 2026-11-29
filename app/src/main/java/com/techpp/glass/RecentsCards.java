@@ -367,6 +367,8 @@ final class RecentsCards extends FrameLayout {
                 glow = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
                 glow.setPixel(0, 0, color);
             }
+            Bitmap oldGlow = ambient.get(i);
+            if (oldGlow != null && oldGlow != glow && !oldGlow.isRecycled()) oldGlow.recycle();
             ambient.set(i, glow);
             if (i == at) showAmbient(true);
         }
@@ -380,6 +382,8 @@ final class RecentsCards extends FrameLayout {
             v.setScaleType(ImageView.ScaleType.CENTER_CROP);
             v.setImageBitmap(still);
             // A dozen points of it, stretched over the screen: its colours without its shapes.
+            Bitmap oldStill = ambient.get(i);
+            if (oldStill != null && !oldStill.isRecycled()) oldStill.recycle();
             ambient.set(i, Bitmap.createScaledBitmap(still, 6, 4, true));
             if (i == at) showAmbient(true);
         }

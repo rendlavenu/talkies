@@ -293,12 +293,18 @@ final class RecentStore {
 
     private static JSONArray read(Context c) {
         File f = new File(dir(c), "recent.json");
-        if (!f.isFile() || f.length() == 0) return new JSONArray();
+        long len = f.length();
+        if (!f.isFile() || len <= 0 || len > 1024 * 1024) return new JSONArray();
         try (InputStream in = new FileInputStream(f)) {
-            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            String s = new String(b.toByteArray(), StandardCharsets.UTF_8).trim();
+            int l = (int) len;
+            byte[] buf = new byte[l];
+            int read = 0;
+            while (read < l) {
+                int n = in.read(buf, read, l - read);
+                if (n <= 0) break;
+                read += n;
+            }
+            String s = new String(buf, 0, read, StandardCharsets.UTF_8).trim();
             return s.isEmpty() ? new JSONArray() : new JSONArray(s);
         } catch (Exception e) {
             Log.w(TAG, "Corrupt or unreadable recent.json, resetting: " + e);

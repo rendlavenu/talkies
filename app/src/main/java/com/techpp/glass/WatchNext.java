@@ -37,6 +37,7 @@ final class WatchNext {
     private static final float FINISHED = 0.97f;
     /** Cards taken from one app's "Continue Watching" row. */
     private static final int MAX_ROW = 8;
+    private static final java.util.regex.Pattern CONTINUE_PAT = java.util.regex.Pattern.compile("(?i)^continue watching\\s*");
 
     private WatchNext() { }
 
@@ -45,6 +46,7 @@ final class WatchNext {
         File dir = new File(c.getExternalFilesDir(null), "recent/watchnext");
         boolean hideSpoilers = hideSpoilers(c);
         Set<String> keep = new HashSet<>();
+        java.util.Map<String, String> labels = new java.util.HashMap<>();
         String[] cols = {
                 TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME, TvContract.WatchNextPrograms.COLUMN_TITLE,
                 TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE, TvContract.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER,
@@ -64,7 +66,7 @@ final class WatchNext {
                 int type = cur.isNull(5) ? -1 : cur.getInt(5);
                 boolean browsable = cur.isNull(11) || cur.getInt(11) != 0;
                 Log.i(TAG, "row " + pkg + " type=" + type + " browsable=" + browsable + " intent=" + !cur.isNull(10)
-                        + " engaged=" + (cur.isNull(6) ? "-" : new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(new java.util.Date(cur.getLong(6))))
+                        + " engaged=" + (cur.isNull(6) ? "-" : cur.getLong(6))
                         + " " + str(cur, 1));
                 if (type != TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
                         && type != TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT) continue;
@@ -84,7 +86,7 @@ final class WatchNext {
                 p.tab = RecentStore.TAB;
                 p.pkg = pkg;
                 p.title = t;
-                p.service = label(c, pkg);
+                p.service = label(c, pkg, labels);
                 p.meta = (m.length() > 0 ? m + " · " : "") + p.service;
                 long position = cur.isNull(7) ? 0 : cur.getLong(7), duration = cur.isNull(12) ? 0 : cur.getLong(12);
                 if (duration > 0 && position >= duration * FINISHED) continue;
@@ -156,7 +158,7 @@ final class WatchNext {
                 p.service = service;
                 p.at = at;
                 p.id = (ch.pkg + "\n" + p.title + "\n" + p.meta).hashCode();
-                String about = p.meta.replaceFirst("(?i)^continue watching\\s*", "");
+                String about = CONTINUE_PAT.matcher(p.meta).replaceFirst("");
                 p.meta = (about.isEmpty() ? "" : about + " · ") + service;
                 out.add(p);
                 added++;
@@ -221,12 +223,20 @@ final class WatchNext {
     }
 
     private static String label(Context c, String pkg) {
+        return label(c, pkg, null);
+    }
+
+    private static String label(Context c, String pkg, java.util.Map<String, String> cache) {
+        if (cache != null && cache.containsKey(pkg)) return cache.get(pkg);
+        String name;
         try {
             PackageManager pm = c.getPackageManager();
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().trim();
+            name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().trim();
         } catch (Exception e) {
-            return pkg;
+            name = pkg;
         }
+        if (cache != null) cache.put(pkg, name);
+        return name;
     }
 
     /** Up to 1280 px: these fill the large card (about 1040 px on screen). */
@@ -242,10 +252,25 @@ final class WatchNext {
         if (f.isFile()) return f;
         if (png.isFile()) return png;
         if (!dir.isDirectory() && !dir.mkdirs()) return null;
-        try (InputStream in = open(c.getContentResolver(), uri)) {
-            if (in == null) return null;
+        File tmpRaw = new File(dir, base + ".raw");
+        try {
+            try (InputStream in = open(c.getContentResolver(), uri); OutputStream out = new FileOutputStream(tmpRaw)) {
+                if (in == null) return null;
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
             BitmapFactory.Options o = new BitmapFactory.Options();
-            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(tmpRaw.getPath(), o);
+            int origW = o.outWidth;
+            if (origW <= 0) return null;
+            o.inJustDecodeBounds = false;
+            if (origW > width) {
+                o.inSampleSize = Math.max(1, Integer.highestOneBit(origW / width));
+            }
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap b = BitmapFactory.decodeFile(tmpRaw.getPath(), o);
             if (b == null) return null;
             if (b.getWidth() > width) {
                 Bitmap scaled = Bitmap.createScaledBitmap(b, width, Math.max(1, b.getHeight() * width / b.getWidth()), true);
@@ -268,6 +293,8 @@ final class WatchNext {
             Uri u = Uri.parse(uri);
             Log.w(TAG, "Artwork failed: " + e.getClass().getSimpleName() + " from " + u.getScheme() + "://" + u.getHost());
             return null;
+        } finally {
+            if (tmpRaw.exists()) tmpRaw.delete();
         }
     }
 

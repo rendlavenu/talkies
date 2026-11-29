@@ -39,6 +39,7 @@ final class Weather {
     private static final long AUTO_FOR_MS = 7 * 24 * 3600_000L;
     /** Free, no key: tried in turn. Each answers with latitude, longitude and city. */
     private static final String[] IP_LOOKUPS = {"https://ipwho.is/", "https://ipapi.co/json/", "https://get.geojs.io/v1/ip/geo.json"};
+    private static final String[] WET_CONDITIONS = {"Drizzle", "Rain", "Showers", "Thunderstorm", "Snow"};
 
     interface Listener { void onWeather(String line); }
 
@@ -67,14 +68,14 @@ final class Weather {
 
     /** The first coming hour where rain is likely (50% or more), as "Rain around 4 PM"; null if none, or it's wet already. */
     private String rainLater(String line) {
-        for (String wet : new String[]{"Drizzle", "Rain", "Showers", "Thunderstorm", "Snow"}) if (line.endsWith(" " + wet)) return null;
+        for (String wet : WET_CONDITIONS) if (line.endsWith(" " + wet)) return null;
         long now = System.currentTimeMillis();
         for (String at : prefs.getString("wet", "").split(",")) {
             long t;
             try { t = Long.parseLong(at); } catch (NumberFormatException e) { continue; }
             if (t <= now) continue;
             boolean h24 = android.text.format.DateFormat.is24HourFormat(ctx);
-            return "Rain around " + new java.text.SimpleDateFormat(h24 ? "HH:mm" : "h a", Locale.getDefault()).format(new java.util.Date(t));
+            return "Rain around " + android.text.format.DateFormat.format(h24 ? "HH:mm" : "h a", t);
         }
         return null;
     }

@@ -193,6 +193,7 @@ public class HomeActivity extends Activity {
     private final Spring pageSpring = new Spring(0.26f, 0.92f, 0, 0.25f);
     private float ringRadius;
     private final Map<View, Spring> scaleSprings = new WeakHashMap<>();
+    private final android.view.Choreographer.FrameCallback motionCallback = this::doMotion;
     private boolean motionPosted;
     private long motionNanos, followUntil;
 
@@ -2268,7 +2269,7 @@ public class HomeActivity extends Activity {
         if (motionPosted) return;
         motionPosted = true;
         motionNanos = 0;
-        android.view.Choreographer.getInstance().postFrameCallback(this::doMotion);
+        android.view.Choreographer.getInstance().postFrameCallback(motionCallback);
     }
 
     /** One frame: steps every spring and applies them. Stops posting itself once all have settled. */
@@ -2289,24 +2290,26 @@ public class HomeActivity extends Activity {
             moving = true;
             chanScrolls.get(i).scrollTo(Math.round(sp.value), 0);
         }
-        for (java.util.Iterator<Map.Entry<View, Spring>> it = scaleSprings.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<View, Spring> e = it.next();
-            Spring sp = e.getValue();
-            View v = e.getKey();
-            boolean m = sp.step(dt);
-            v.setScaleX(sp.value);
-            v.setScaleY(sp.value);
-            if (m) {
-                moving = true;
-            } else {
-                if (v.getLayerType() != View.LAYER_TYPE_NONE) {
-                    v.setLayerType(View.LAYER_TYPE_NONE, null);
+        if (!scaleSprings.isEmpty()) {
+            for (java.util.Iterator<Map.Entry<View, Spring>> it = scaleSprings.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<View, Spring> e = it.next();
+                Spring sp = e.getValue();
+                View v = e.getKey();
+                boolean m = sp.step(dt);
+                v.setScaleX(sp.value);
+                v.setScaleY(sp.value);
+                if (m) {
+                    moving = true;
+                } else {
+                    if (v.getLayerType() != View.LAYER_TYPE_NONE) {
+                        v.setLayerType(View.LAYER_TYPE_NONE, null);
+                    }
+                    if (sp.target == 1f) it.remove();
                 }
-                if (sp.target == 1f) it.remove();
             }
         }
         snapRing();
-        if (moving || now < followUntil) android.view.Choreographer.getInstance().postFrameCallback(this::doMotion);
+        if (moving || now < followUntil) android.view.Choreographer.getInstance().postFrameCallback(motionCallback);
         else motionPosted = false;
     }
 
@@ -2328,7 +2331,9 @@ public class HomeActivity extends Activity {
         View on = zone == Z_DOCK || zone == Z_ALL ? dockBand : zone == Z_PICKS || zone == Z_TABS ? picksRow
                 : zone == Z_CHAN ? channelsBox.getChildAt(chanIdx) : zone == Z_GRID ? grid.getChildAt(gridIdx / gridCols) : null;
         // At the top of the page everything up there stays, even on a TV where the dock only just fits.
-        for (View v : new View[]{forYouHead, picksRow, dockBand}) fade(v, top <= 0 || v == on, top, bottom);
+        fade(forYouHead, top <= 0 || forYouHead == on, top, bottom);
+        fade(picksRow, top <= 0 || picksRow == on, top, bottom);
+        fade(dockBand, top <= 0 || dockBand == on, top, bottom);
         fade(allAppsLabel, false, top, bottom);
         for (int i = 0; i < channelsBox.getChildCount(); i++) fade(channelsBox.getChildAt(i), channelsBox.getChildAt(i) == on, top, bottom);
         if (!appsOnHome()) for (int i = 0; i < grid.getChildCount(); i++) fade(grid.getChildAt(i), grid.getChildAt(i) == on, top, bottom);

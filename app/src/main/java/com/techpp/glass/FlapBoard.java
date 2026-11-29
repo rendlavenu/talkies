@@ -40,6 +40,7 @@ final class FlapBoard extends View {
     private final BreakIterator clusters = BreakIterator.getCharacterInstance(Locale.ROOT);
     private final RectF cell = new RectF();
     private float tileW, tileH, gap, left, top;
+    private float textBaselineOffset, emojiBaselineOffset;
 
     FlapBoard(Context c, Typeface font) {
         super(c);
@@ -106,8 +107,16 @@ final class FlapBoard extends View {
     }
 
     private static void trim(List<String> tiles) {
-        while (!tiles.isEmpty() && tiles.get(0).equals(" ")) tiles.remove(0);
-        while (!tiles.isEmpty() && tiles.get(tiles.size() - 1).equals(" ")) tiles.remove(tiles.size() - 1);
+        int start = 0, end = tiles.size() - 1;
+        while (start <= end && tiles.get(start).equals(" ")) start++;
+        while (end >= start && tiles.get(end).equals(" ")) end--;
+        if (start > end) {
+            tiles.clear();
+        } else if (start > 0 || end < tiles.size() - 1) {
+            List<String> sub = new ArrayList<>(tiles.subList(start, end + 1));
+            tiles.clear();
+            tiles.addAll(sub);
+        }
     }
 
     private boolean isEmoji(String s) {
@@ -139,6 +148,10 @@ final class FlapBoard extends View {
         top = (h - tileH * ROWS) / 2;
         text.setTextSize(tileH * 0.66f);
         emoji.setTextSize(tileW * 0.72f);   // emoji are wider than letters: this keeps them inside the tile
+        Paint.FontMetrics tfm = text.getFontMetrics();
+        textBaselineOffset = (tfm.ascent + tfm.descent) / 2f;
+        Paint.FontMetrics efm = emoji.getFontMetrics();
+        emojiBaselineOffset = (efm.ascent + efm.descent) / 2f;
     }
 
     @Override
@@ -184,10 +197,10 @@ final class FlapBoard extends View {
         float round = tileW * 0.08f;
         canvas.drawRoundRect(cell, round, round, scaleY < 1f ? flap : tile);
         if (!ch.equals(" ")) {
-            Paint p = FLAPS.contains(ch) ? text : emoji;
+            boolean isText = FLAPS.contains(ch);
+            Paint p = isText ? text : emoji;
             p.setColor(color);   // a colour emoji keeps its own colours; a plain symbol takes the row's
-            Paint.FontMetrics fm = p.getFontMetrics();
-            canvas.drawText(ch, cell.centerX(), mid - (fm.ascent + fm.descent) / 2, p);
+            canvas.drawText(ch, cell.centerX(), mid - (isText ? textBaselineOffset : emojiBaselineOffset), p);
         }
         canvas.restore();
         canvas.drawRect(cell.left, mid - gap / 6, cell.right, mid + gap / 6, hinge);

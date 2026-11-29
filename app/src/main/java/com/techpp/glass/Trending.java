@@ -212,6 +212,8 @@ final class Trending {
         }
     }
 
+    private volatile List<Pick> cachedPicks;
+
     /** Saved picks for one tab whose app is still installed and whose backdrop is on disk. */
     List<Pick> cached(String tab) {
         List<Pick> out = new ArrayList<>();
@@ -220,6 +222,8 @@ final class Trending {
     }
 
     List<Pick> cached() {
+        List<Pick> mem = cachedPicks;
+        if (mem != null) return mem;
         List<Pick> out = new ArrayList<>();
         if (source() == null) return out;
         try (InputStream in = new FileInputStream(new File(dir, "picks.json"))) {
@@ -245,6 +249,7 @@ final class Trending {
         } catch (Exception e) {
             // Nothing saved yet.
         }
+        cachedPicks = out;
         return out;
     }
 
@@ -844,6 +849,7 @@ final class Trending {
             File dest = new File(dir, "picks.json");
             if (dest.exists()) dest.delete();
             if (!tmp.renameTo(dest)) throw new IOException("Cannot save picks");
+            cachedPicks = null;
         } finally {
             if (tmp.exists()) tmp.delete();
         }
@@ -852,6 +858,7 @@ final class Trending {
     }
 
     void close() {
+        cachedPicks = null;
         worker.shutdownNow();
     }
 

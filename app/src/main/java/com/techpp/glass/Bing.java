@@ -26,6 +26,7 @@ final class Bing {
     private static final String TAG = "GlassBing";
     static final String FILE = "bing.jpg";
     private static final long STALE_MS = 3 * 60 * 60_000L, RETRY_MS = 30 * 60_000L;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Context c;
     private final SharedPreferences prefs;
     private final Executor background;
@@ -85,7 +86,7 @@ final class Bing {
             }
             prefs.edit().putLong("checked", System.currentTimeMillis()).putBoolean("failed", !ok).apply();
             final boolean changedNow = fresh;
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            MAIN.post(() -> {
                 busy = false;
                 if (changedNow) changed.run();
             });

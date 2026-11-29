@@ -206,15 +206,18 @@ final class Channels {
     }
 
     private static boolean isContinueRow(String name) {
+        if (name == null) return false;
         String n = name.toLowerCase(Locale.ROOT);
         return n.contains("continue") || n.contains("keep watching") || n.contains("resume");
     }
 
     /** Whether a card on a mixed row says it's partway through (as Netflix's do). */
     private static boolean marksContinue(String link, String description) {
-        String l = link.toLowerCase(Locale.ROOT);
-        return l.contains("listcontext%3dcontinuewatching") || l.contains("listcontext=continuewatching")
-                || description.toLowerCase(Locale.ROOT).startsWith("continue watching");
+        if (link != null) {
+            String l = link.toLowerCase(Locale.ROOT);
+            if (l.contains("listcontext%3dcontinuewatching") || l.contains("listcontext=continuewatching")) return true;
+        }
+        return description != null && description.regionMatches(true, 0, "continue watching", 0, 17);
     }
 
     private static int count(Context c, long id) {
@@ -223,6 +226,16 @@ final class Channels {
             return cur == null ? 0 : cur.getCount();
         } catch (Exception e) {
             return 0;
+        }
+    }
+
+    private static final class RowKey {
+        final int pos;
+        final long engaged, weight;
+        RowKey(int pos, long engaged, long weight) {
+            this.pos = pos;
+            this.engaged = engaged;
+            this.weight = weight;
         }
     }
 
@@ -241,23 +254,16 @@ final class Channels {
             int[] col = new int[cols.length];
             for (int i = 0; i < cols.length; i++) col[i] = cur.getColumnIndex(cols[i]);
             // What you watched last first, where the app says when (Nuvio does); then the app's own weight;
-            // then the order the app added them (a stable sort keeps it). An idea from Plume (MIT).
-            List<Integer> rows = new ArrayList<>();
-            List<long[]> keys = new ArrayList<>();
+            // then the order the app added them (a stable sort keeps it).
+            List<RowKey> keys = new ArrayList<>();
             while (cur.moveToNext()) {
                 if (col[5] >= 0 && !cur.isNull(col[5]) && cur.getInt(col[5]) == 0) continue;
-                rows.add(cur.getPosition());
-                keys.add(new long[]{num(cur, col[10]), num(cur, col[9])});
+                keys.add(new RowKey(cur.getPosition(), num(cur, col[10]), num(cur, col[9])));
             }
-            List<Integer> order = new ArrayList<>();
-            for (int i = 0; i < rows.size(); i++) order.add(i);
-            order.sort((a, b) -> {
-                long[] x = keys.get(a), y = keys.get(b);
-                return x[0] != y[0] ? Long.compare(y[0], x[0]) : Long.compare(y[1], x[1]);
-            });
-            for (int i : order) {
+            keys.sort((a, b) -> a.engaged != b.engaged ? Long.compare(b.engaged, a.engaged) : Long.compare(b.weight, a.weight));
+            for (RowKey rk : keys) {
                 if (ch.items.size() >= MAX_ITEMS) break;
-                cur.moveToPosition(rows.get(i));
+                cur.moveToPosition(rk.pos);
                 if (markedOnly && !marksContinue(str(cur, col[4]), str(cur, col[1]))) continue;
                 Trending.Pick p = new Trending.Pick();
                 p.kind = "channel";
