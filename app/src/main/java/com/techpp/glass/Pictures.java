@@ -20,7 +20,7 @@ final class Pictures {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final LruCache<String, Bitmap> DECODED = new LruCache<String, Bitmap>(
-            (int) Math.min(32L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)) {
+            (int) Math.min(24L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)) {
         @Override protected int sizeOf(String key, Bitmap b) { return b.getAllocationByteCount(); }
     };
     private static final ExecutorService DECODERS = Executors.newFixedThreadPool(2, job -> {
@@ -61,6 +61,12 @@ final class Pictures {
             if (done != null) MAIN.post(() -> done.with(picture));
         });
     }
+
+    /** Current byte count in the LRU cache. */
+    static int size() { return DECODED.size(); }
+
+    /** Trim LRU cache down to maxSize under memory pressure. */
+    static void trim(int maxSize) { DECODED.trimToSize(Math.max(0, maxSize)); }
 
     /** Android is short of memory. Cards keep what they're showing. */
     static void clear() { DECODED.evictAll(); }

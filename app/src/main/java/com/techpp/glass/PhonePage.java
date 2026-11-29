@@ -58,7 +58,7 @@ final class PhonePage {
     }
 
     static final long OPEN_FOR = 5 * 60_000L;
-    private static final int MAX_HEAD = 8192, MAX_BODY = 4096, MAX_IMAGE = 8 << 20, MAX_REQUESTS = 100, MAX_ANSWERING = 4;
+    private static final int MAX_HEAD = 8192, MAX_BODY = 4096, MAX_IMAGE = 4 << 20, MAX_REQUESTS = 100, MAX_ANSWERING = 4;
     /** A whole request (head and body), not each read: a client trickling bytes can't keep a thread for long. */
     private static final long READ_FOR_NS = 15_000_000_000L;
 

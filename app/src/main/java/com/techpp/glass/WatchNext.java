@@ -181,7 +181,16 @@ final class WatchNext {
         File out = new File(src.getParentFile(), src.getName().replaceAll("\\.(jpg|png)$", "") + "_blur.jpg");
         if (out.isFile()) return out;
         try {
-            Bitmap b = BitmapFactory.decodeFile(src.getPath());
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(src.getPath(), o);
+            int origW = o.outWidth;
+            if (origW <= 0) return null;
+
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = Math.max(1, Integer.highestOneBit(origW / 64));
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap b = BitmapFactory.decodeFile(src.getPath(), o);
             if (b == null) return null;
             int w = 32, h = Math.max(1, b.getHeight() * w / b.getWidth());
             Bitmap big = Bitmap.createScaledBitmap(b, w, h, true);
@@ -193,7 +202,7 @@ final class WatchNext {
             }
             File tmp = new File(out.getPath() + ".part");
             try {
-                try (OutputStream o = new FileOutputStream(tmp)) { big.compress(Bitmap.CompressFormat.JPEG, 85, o); }
+                try (OutputStream oStream = new FileOutputStream(tmp)) { big.compress(Bitmap.CompressFormat.JPEG, 85, oStream); }
                 if (out.exists()) out.delete();
                 return tmp.renameTo(out) ? out : null;
             } finally {

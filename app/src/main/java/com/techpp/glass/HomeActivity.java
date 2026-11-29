@@ -6353,7 +6353,11 @@ public class HomeActivity extends Activity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) Pictures.clear();
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            Pictures.clear();
+        } else if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            Pictures.trim(Pictures.size() / 2);
+        }
     }
 
     @Override

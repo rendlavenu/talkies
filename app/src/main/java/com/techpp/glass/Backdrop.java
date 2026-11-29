@@ -22,6 +22,7 @@ public class Backdrop extends View {
     private static final int W = 192, H = 108;      // ambient: enough for smooth gradients once filtered
     private static final long FADE_MS = 450;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint composePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final RectF full = new RectF();
     private int bgTop, bgBottom, scrimTop, scrimMid, scrimBottom;
     private Bitmap image, cur, prev;
@@ -104,7 +105,9 @@ public class Backdrop extends View {
         int w = W, h = H;
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
-        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        Paint p = composePaint;
+        p.reset();
+        p.setFlags(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(0, 0, w, h, bgTop, bgBottom, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
@@ -131,7 +134,14 @@ public class Backdrop extends View {
         int[] scrim = wallpaper && scrimStops != null ? scrimStops : new int[]{scrimTop, scrimMid, scrimBottom};
         p.setShader(new LinearGradient(0, 0, 0, h, scrim, null, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
-        prev = fade && !lite && cur != null ? cur : null;
+        if (!fade || lite) {
+            if (cur != null && cur != out && !cur.isRecycled()) cur.recycle();
+            if (prev != null && prev != out && !prev.isRecycled()) prev.recycle();
+            prev = null;
+        } else {
+            if (prev != null && prev != cur && prev != out && !prev.isRecycled()) prev.recycle();
+            prev = cur;
+        }
         cur = out;
         fadeStart = SystemClock.uptimeMillis();
         invalidate();
@@ -165,9 +175,25 @@ public class Backdrop extends View {
             canvas.drawBitmap(cur, null, full, paint);
             postInvalidateOnAnimation();
         } else {
+            if (prev != null && prev != cur && !prev.isRecycled()) {
+                prev.recycle();
+            }
             prev = null;
             paint.setAlpha(255);
             canvas.drawBitmap(cur, null, full, paint);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (prev != null && !prev.isRecycled()) {
+            prev.recycle();
+            prev = null;
+        }
+        if (cur != null && !cur.isRecycled()) {
+            cur.recycle();
+            cur = null;
         }
     }
 
