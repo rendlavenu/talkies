@@ -447,7 +447,9 @@ public class SleepService extends AccessibilityService {
 
     /** Watches the buttons while remote keys are on, the sleep warning is up, or a button is being chosen. */
     private void updateKeyFilter() {
-        boolean want = watchButtons(this) || warning != null || learning != null;
+        boolean hasCustomKeys = !RemoteKeys.all(this).isEmpty();
+        boolean needsHomeIntercept = !talkiesIsDefaultHome();
+        boolean want = (watchButtons(this) && (hasCustomKeys || needsHomeIntercept)) || warning != null || learning != null;
         android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
         if (info == null) return;
         boolean has = (info.flags & android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0;
