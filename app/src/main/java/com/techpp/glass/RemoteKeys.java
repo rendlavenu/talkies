@@ -35,7 +35,7 @@ final class RemoteKeys {
     static final String INPUTS = "inputs", HOME = "home", NONE = "none", APP = "app:", RECENTS = "recents", CONTROL = "control",
             SETTINGS = "tv_settings", WIFI = "wifi", TALKIES_SETTINGS = "talkies_settings", SOUND = "sound",
             PREVIOUS = "previous", RESUME = "resume", PLAY_PAUSE = "play_pause", MUTE = "mute", BLUETOOTH = "bluetooth",
-            SCREENSAVER = "screensaver", TURN_OFF = "turn_off", INPUT = AppEntry.INPUT;
+            SCREENSAVER = "screensaver", TURN_OFF = "turn_off", INPUT = AppEntry.INPUT, ALL_APPS = "all_apps";
     static final String EXTRA_OPEN = "com.techpp.glass.OPEN";
 
     private RemoteKeys() { }
@@ -99,6 +99,8 @@ final class RemoteKeys {
                 case KeyEvent.KEYCODE_PROG_GREEN: return "Green button";
                 case KeyEvent.KEYCODE_PROG_YELLOW: return "Yellow button";
                 case KeyEvent.KEYCODE_PROG_BLUE: return "Blue button";
+                case 178: return "Apps button";
+                case KeyEvent.KEYCODE_ALL_APPS: return "All apps button";
             }
         }
         if (TCL) {
@@ -268,6 +270,7 @@ final class RemoteKeys {
         if (action.startsWith(INPUT)) return prefs(c).getString("name:" + action, "An input");
         if (action.equals(WIFI)) return "Wi-Fi";
         if (action.equals(HOME)) return "Talkies";
+        if (action.equals(ALL_APPS)) return "All apps";
         if (action.equals(NONE)) return "Nothing";
         if (action.startsWith(APP)) return "Open " + Channels.label(c.getPackageManager(), action.substring(APP.length()));
         return action;
@@ -303,7 +306,7 @@ final class RemoteKeys {
                 boolean done = Sleep.SUPPORTED ? Sleep.now() : SleepService.powerMenu();
                 if (!done) android.widget.Toast.makeText(s, "This TV doesn't let Talkies turn it off", android.widget.Toast.LENGTH_LONG).show();
             } else if (action.equals(INPUTS) || action.equals(RECENTS) || action.equals(CONTROL) || action.equals(TALKIES_SETTINGS)
-                    || action.equals(RESUME) || action.equals(BLUETOOTH)) {
+                    || action.equals(RESUME) || action.equals(BLUETOOTH) || action.equals(ALL_APPS)) {
                 s.startActivity(new Intent(Intent.ACTION_MAIN).setClass(s, HomeActivity.class).putExtra(EXTRA_OPEN, action)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
             } else if (action.startsWith(APP)) {

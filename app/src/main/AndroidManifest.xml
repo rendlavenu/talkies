@@ -89,6 +89,11 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- System APPS button handler (Sony remote APPS button) -->
+            <intent-filter>
+                <action android:name="android.intent.action.ALL_APPS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Also listed as an app, so another launcher (Projectivy) can open it to switch back. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

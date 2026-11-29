@@ -349,7 +349,10 @@ public class HomeActivity extends Activity {
         dockIdx = Math.min(prefs.getInt("last_dock_col", 0), Math.max(0, dockCount - 1));
         root.post(() -> {
             focusDock(dockIdx);
-            openFromKey(getIntent().getStringExtra(RemoteKeys.EXTRA_OPEN));
+            String open = getIntent().getStringExtra(RemoteKeys.EXTRA_OPEN);
+            if ("android.intent.action.ALL_APPS".equals(getIntent().getAction())) open = RemoteKeys.ALL_APPS;
+            final String toOpen = open;
+            openFromKey(toOpen);
         });
     }
 
@@ -2324,6 +2327,10 @@ public class HomeActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        if ((k == KeyEvent.KEYCODE_ALL_APPS || k == 178 || k == 206) && e.getAction() == KeyEvent.ACTION_UP) {
+            focusGrid(0);
+            return true;
+        }
         if (contentHeld && e.getAction() == KeyEvent.ACTION_DOWN && k != KeyEvent.KEYCODE_HOME) showContent(false);
         boolean select = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
                 || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A;
@@ -3803,7 +3810,7 @@ public class HomeActivity extends Activity {
         addRow("Open an app", null, () -> openKeyApps(code, hold), false);
         if (!shownPorts().isEmpty()) addRow("Go to an input", null, () -> openKeyInputs(code, hold), false);
         String[][] jobs = {{"Previous app", RemoteKeys.PREVIOUS}, {"Resume watching", RemoteKeys.RESUME}, {"Inputs", RemoteKeys.INPUTS},
-                {"Recent apps", RemoteKeys.RECENTS}, {"Control Center", RemoteKeys.CONTROL}, {"Talkies settings", RemoteKeys.TALKIES_SETTINGS},
+                {"Recent apps", RemoteKeys.RECENTS}, {"All apps", RemoteKeys.ALL_APPS}, {"Control Center", RemoteKeys.CONTROL}, {"Talkies settings", RemoteKeys.TALKIES_SETTINGS},
                 {"TV settings", RemoteKeys.SETTINGS}, {"Wi-Fi", RemoteKeys.WIFI}, {"Sound output", RemoteKeys.SOUND},
                 {"Bluetooth", RemoteKeys.BLUETOOTH}, {"Play / pause", RemoteKeys.PLAY_PAUSE}, {"Mute", RemoteKeys.MUTE},
                 {"Screensaver", RemoteKeys.SCREENSAVER}, {"Turn off", RemoteKeys.TURN_OFF}, {"Talkies", RemoteKeys.HOME}};
@@ -4150,6 +4157,7 @@ public class HomeActivity extends Activity {
         else if (RemoteKeys.TALKIES_SETTINGS.equals(open)) openSettingsMenu();
         else if (RemoteKeys.BLUETOOTH.equals(open)) { if (!openShortcut("bluetooth")) openBluetooth(); }
         else if (RemoteKeys.RESUME.equals(open)) resumeWatching();
+        else if (RemoteKeys.ALL_APPS.equals(open)) root.post(() -> focusGrid(0));
     }
 
     /** The first Continue card, as if you'd pressed OK on it. */
@@ -6368,10 +6376,12 @@ public class HomeActivity extends Activity {
         focusDock(dockIdx);
         // A remote button set to "Inputs" (Control Center → Remote keys).
         String open = intent.getStringExtra(RemoteKeys.EXTRA_OPEN);
+        if ("android.intent.action.ALL_APPS".equals(intent.getAction())) open = RemoteKeys.ALL_APPS;
         if (open != null) {   // the menu places itself by the top icons: not while the page is still gliding back up to them
             pageSpring.snap(pageSpring.target);
             page.setTranslationY(-pageSpring.value);
         }
-        if (open != null) root.post(() -> openFromKey(open));
+        final String toOpen = open;
+        if (toOpen != null) root.post(() -> openFromKey(toOpen));
     }
 }

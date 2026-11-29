@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -96,6 +97,7 @@ public class SleepService extends AccessibilityService {
     /** For what waits on other processes: this service's main thread is the one Home's key is waiting on. */
     private static final java.util.concurrent.ExecutorService slowThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private BroadcastReceiver screenOn;
+    private Runnable volumeRepeat;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     /** Remote keys: the next button pressed is reported here instead of doing anything (null when not learning). */
@@ -184,6 +186,43 @@ public class SleepService extends AccessibilityService {
         int code = event.getKeyCode();
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
         keyAt = SystemClock.elapsedRealtime();
+
+        // 1. Continuous volume hold repeat: bypasses Android's InputFilter auto-repeat suppression
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            int dir = code == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+                    if (volumeRepeat != null) main.removeCallbacks(volumeRepeat);
+                    volumeRepeat = new Runnable() {
+                        @Override public void run() {
+                            if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+                            main.postDelayed(this, 50);
+                        }
+                    };
+                    main.postDelayed(volumeRepeat, 300);
+                }
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (volumeRepeat != null) {
+                    main.removeCallbacks(volumeRepeat);
+                    volumeRepeat = null;
+                }
+            }
+            return true;
+        }
+
+        // 2. Hardware "APPS" key on Sony / Android TV remotes (keycodes 178, 284, 206)
+        if (code == KeyEvent.KEYCODE_ALL_APPS || code == 178 || code == 206) {
+            if (up) {
+                Intent allApps = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
+                        .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.ALL_APPS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(allApps);
+            }
+            return true;
+        }
+
         if (code == KeyEvent.KEYCODE_HOME) {
             // You chose a launcher you installed yourself (Projectivy…) as the home app: Home is its, not ours.
             if (otherHome) return false;
