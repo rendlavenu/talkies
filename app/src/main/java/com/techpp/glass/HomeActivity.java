@@ -2247,11 +2247,7 @@ public class HomeActivity extends Activity {
         v.getLocationInWindow(locA);
         ring.getLocationInWindow(locB);
         float l = locA[0] - locB[0], t = locA[1] - locB[1];
-        float sx = v.getScaleX(), sy = v.getScaleY();
-        float w = v.getWidth(), h = v.getHeight();
-        float cx = l + w / 2f, cy = t + h / 2f;
-        float hw = (w * sx) / 2f, hh = (h * sy) / 2f;
-        tmp.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        tmp.set(l, t, l + v.getWidth() * v.getScaleX(), t + v.getHeight() * v.getScaleY());
         return tmp;
     }
 
