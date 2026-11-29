@@ -7,8 +7,17 @@ DEV="${1:-$(tv_default)}"; need_tv
 PKG=com.techpp.glass
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
-export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
+# Auto-detect standard Java and Android SDK locations (Linux & macOS)
+if [ -z "${JAVA_HOME:-}" ]; then
+  for candidate in /home/broken/.local/share/jdk-21 /usr/lib/jvm/java-21* /usr/lib/jvm/java-17* /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home; do
+    if [ -d "$candidate" ]; then export JAVA_HOME="$candidate"; break; fi
+  done
+fi
+if [ -z "${ANDROID_HOME:-}" ]; then
+  for candidate in /data/myWorld/android-build-env/android-sdk "$HOME/Android/Sdk" /opt/homebrew/share/android-commandlinetools; do
+    if [ -d "$candidate" ]; then export ANDROID_HOME="$candidate"; break; fi
+  done
+fi
 
 adb connect "$DEV" >/dev/null || true
 # Talkies needs Android 8.0 (API 26) or newer; say so before building rather than failing at install.
@@ -46,7 +55,10 @@ WIZARD=com.google.android.tungsten.setupwraith
 if adb -s "$DEV" shell -n pm list packages -d $WIZARD | grep -q $WIZARD; then
   adb -s "$DEV" shell -n pm enable $WIZARD >/dev/null 2>&1 && echo "Turned Google's setup wizard back on (your screensaver's photos need it)"
 fi
-adb -s "$DEV" shell -n pm enable com.google.android.apps.tv.launcherx >/dev/null 2>&1 || true
+# Preserve launcherx disabled state if intentional clean-slate was applied
+if ! adb -s "$DEV" shell -n pm list packages -d com.google.android.apps.tv.launcherx | grep -q launcherx; then
+  adb -s "$DEV" shell -n pm enable com.google.android.apps.tv.launcherx >/dev/null 2>&1 || true
+fi
 if ! adb -s "$DEV" shell -n settings get secure enabled_accessibility_services | grep -q "$PKG"; then
   echo "!! Switch on Settings → Device Preferences → Accessibility → Talkies, or Home will open Google TV."
 fi
