@@ -817,7 +817,108 @@ public class HomeActivity extends Activity {
     /** Whether the TV's screensaver is Talkies' (Settings → Device Preferences → Screen saver). */
     private boolean screensaverChosen() {
         String c = Settings.Secure.getString(getContentResolver(), "screensaver_components");
-        return c != null && c.startsWith(getPackageName() + "/");
+        boolean enabled = Settings.Secure.getInt(getContentResolver(), "screensaver_enabled", 1) != 0;
+        return enabled && c != null && c.startsWith(getPackageName() + "/");
+    }
+
+    private String tvScreensaverLabel() {
+        if (screensaverChosen()) return "Talkies";
+        int enabled = Settings.Secure.getInt(getContentResolver(), "screensaver_enabled", 1);
+        if (enabled == 0) return "Sleep (turns off display)";
+        String c = Settings.Secure.getString(getContentResolver(), "screensaver_components");
+        if (c == null || c.isEmpty()) return "Sleep (turns off display)";
+        return "Other screensaver";
+    }
+
+    private static final int[] TIMEOUT_MS = {
+            5 * 60_000,
+            10 * 60_000,
+            15 * 60_000,
+            30 * 60_000,
+            60 * 60_000,
+            -1
+    };
+    private static final String[] TIMEOUT_NAMES = {
+            "5 minutes",
+            "10 minutes",
+            "15 minutes",
+            "30 minutes",
+            "1 hour",
+            "Never"
+    };
+
+    private int currentTimeoutIdx() {
+        int val = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 600_000);
+        if (val <= 0 || val >= 24 * 3600_000) return TIMEOUT_MS.length - 1;
+        int best = 1;
+        int minDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < TIMEOUT_MS.length - 1; i++) {
+            int diff = Math.abs(TIMEOUT_MS[i] - val);
+            if (diff < minDiff) {
+                minDiff = diff;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private String screenTimeoutLabel() {
+        return TIMEOUT_NAMES[currentTimeoutIdx()];
+    }
+
+    private void cycleScreenTimeout() {
+        int next = (currentTimeoutIdx() + 1) % TIMEOUT_MS.length;
+        int ms = TIMEOUT_MS[next];
+        int target = ms == -1 ? 24 * 3600_000 : ms;
+        try {
+            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, target);
+        } catch (SecurityException e) {
+            Log.w("GlassHome", "Could not set screen_off_timeout: " + e);
+        }
+    }
+
+    private static final int[] STANDBY_MS = {
+            3600_000,
+            7200_000,
+            14400_000,
+            -1
+    };
+    private static final String[] STANDBY_NAMES = {
+            "1 hour",
+            "2 hours",
+            "4 hours",
+            "Off"
+    };
+
+    private int currentStandbyIdx() {
+        int val = Settings.Secure.getInt(getContentResolver(), "sleep_timeout", 7200_000);
+        if (val <= 0 || val >= 24 * 3600_000) return STANDBY_MS.length - 1;
+        int best = 1;
+        int minDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < STANDBY_MS.length - 1; i++) {
+            int diff = Math.abs(STANDBY_MS[i] - val);
+            if (diff < minDiff) {
+                minDiff = diff;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private String idleStandbyLabel() {
+        return STANDBY_NAMES[currentStandbyIdx()];
+    }
+
+    private void cycleIdleStandby() {
+        int next = (currentStandbyIdx() + 1) % STANDBY_MS.length;
+        int ms = STANDBY_MS[next];
+        int target = ms == -1 ? -1 : ms;
+        try {
+            Settings.Secure.putInt(getContentResolver(), "sleep_timeout", target);
+            Settings.Secure.putInt(getContentResolver(), "attentive_timeout", target);
+        } catch (SecurityException e) {
+            Log.w("GlassHome", "Could not set sleep_timeout: " + e);
+        }
     }
 
     /**
@@ -831,8 +932,17 @@ public class HomeActivity extends Activity {
             if (talkies) {
                 prefs.edit().putString("screensaver_before", Settings.Secure.getString(getContentResolver(), key)).apply();
                 Settings.Secure.putString(getContentResolver(), key, getPackageName() + "/.Screensaver");
+                Settings.Secure.putInt(getContentResolver(), "screensaver_enabled", 1);
+                Settings.Secure.putInt(getContentResolver(), "screensaver_activate_on_sleep", 1);
+                Settings.Secure.putInt(getContentResolver(), "screensaver_activate_on_dock", 1);
             } else {
-                Settings.Secure.putString(getContentResolver(), key, prefs.getString("screensaver_before", null));
+                String before = prefs.getString("screensaver_before", null);
+                if (before != null && !before.contains(getPackageName())) {
+                    Settings.Secure.putString(getContentResolver(), key, before);
+                } else {
+                    Settings.Secure.putString(getContentResolver(), key, null);
+                }
+                Settings.Secure.putInt(getContentResolver(), "screensaver_enabled", 0);
             }
             return true;
         } catch (SecurityException e) {
@@ -4803,13 +4913,23 @@ public class HomeActivity extends Activity {
             }
         }, true);
         final View[] sc = new View[1];
-        sc[0] = addRow("TV's screensaver", screensaverChosen() ? "Talkies" : "Not Talkies", () -> {
+        sc[0] = addRow("TV's screensaver", tvScreensaverLabel(), () -> {
             if (!setScreensaver(!screensaverChosen())) {
                 openScreensaverHelp();
                 return;
             }
-            setStatus(sc[0], screensaverChosen() ? "Talkies" : "Not Talkies");
+            setStatus(sc[0], tvScreensaverLabel());
             setStatus(ss[0], screensaverLabel());
+        }, true);
+        final View[] to = new View[1];
+        to[0] = addRow("Screen timeout", screenTimeoutLabel(), () -> {
+            cycleScreenTimeout();
+            setStatus(to[0], screenTimeoutLabel());
+        }, true);
+        final View[] sb = new View[1];
+        sb[0] = addRow("Idle TV standby", idleStandbyLabel(), () -> {
+            cycleIdleStandby();
+            setStatus(sb[0], idleStandbyLabel());
         }, true);
         addRow("Screensaver message", messageLabel(), this::openPhoneMessage, false);
         final View[] qh = new View[1];
