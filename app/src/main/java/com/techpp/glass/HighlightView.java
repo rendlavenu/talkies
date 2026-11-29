@@ -19,7 +19,8 @@ public class HighlightView extends View {
     static final int OUTLINE = 0, LIFT = 1, RING = 2;
     private boolean day, moving;
     private int style = OUTLINE;
-    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG),
+            glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp;
     private final RectF tmp = new RectF();
 
@@ -31,6 +32,8 @@ public class HighlightView extends View {
         edge.setStyle(Paint.Style.STROKE);
         edge.setColor(0x55000000);
         edge.setStrokeWidth(dp);
+        glow.setStyle(Paint.Style.STROKE);
+        glow.setColor(0x28000000);
         setFocusable(false);
         setWillNotDraw(false);
     }
@@ -52,14 +55,30 @@ public class HighlightView extends View {
         if ((!moving && style == LIFT) || rect.isEmpty()) return;
         boolean bold = moving || style == RING;
         float w = (bold ? 3 : 2) * dp;
+        
+        // Ambient soft elevation depth
+        float gw = w + 2.5f * dp;
+        glow.setStrokeWidth(gw);
+        glow.setColor(day ? 0x1F000000 : 0x3D000000);
+        tmp.set(rect);
+        tmp.inset(-gw / 2, -gw / 2);
+        canvas.drawRoundRect(tmp, radius + gw / 2, radius + gw / 2, glow);
+
+        // Primary crisp focus ring
         ring.setStrokeWidth(w);
-        ring.setColor(bold ? 0xFFFFFFFF : 0xE6FFFFFF);
+        ring.setColor(bold ? 0xFFFFFFFF : 0xF2FFFFFF);
         tmp.set(rect);
         tmp.inset(-w / 2, -w / 2);
         canvas.drawRoundRect(tmp, radius + w / 2, radius + w / 2, ring);
+
         if (day || bold) {
             tmp.inset(-w / 2 - dp / 2, -w / 2 - dp / 2);
             canvas.drawRoundRect(tmp, radius + w + dp / 2, radius + w + dp / 2, edge);
         }
+    }
+
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
     }
 }

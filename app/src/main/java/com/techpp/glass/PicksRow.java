@@ -46,8 +46,8 @@ public class PicksRow extends ViewGroup {
         this.anchor = Math.max(0, Math.min(anchor, n - 1));
         targets();
         for (int i = 0; i < n; i++) {
-            springX[i] = new Spring(0.32f, 0.86f, toX[i], 0.1f);
-            springW[i] = new Spring(0.32f, 0.86f, toW[i], 0.1f);
+            springX[i] = new Spring(0.24f, 0.88f, toX[i], 0.1f);
+            springW[i] = new Spring(0.24f, 0.88f, toW[i], 0.1f);
         }
         System.arraycopy(toX, 0, curX, 0, n);
         System.arraycopy(toW, 0, curW, 0, n);
@@ -143,5 +143,10 @@ public class PicksRow extends ViewGroup {
             int x = Math.round(curX[i] * dp);
             c.layout(x, 0, x + c.getMeasuredWidth(), c.getMeasuredHeight());
         }
+    }
+
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
     }
 }

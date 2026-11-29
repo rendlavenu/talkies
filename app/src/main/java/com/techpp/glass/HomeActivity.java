@@ -189,7 +189,8 @@ public class HomeActivity extends Activity {
     // scale. The ring is fixed to the focused card (it grows with it); a ring gliding on its own spring lagged behind
     // the cards when a row or the page moved. Springs keep their speed when a press changes the target.
     private final RectF ringNow = new RectF(), tmp = new RectF();
-    private final Spring pageSpring = new Spring(0.34f, 1f, 0, 0.25f);
+    private final int[] locA = new int[2], locB = new int[2];
+    private final Spring pageSpring = new Spring(0.26f, 0.92f, 0, 0.25f);
     private float ringRadius;
     private final Map<View, Spring> scaleSprings = new WeakHashMap<>();
     private boolean motionPosted;
@@ -1012,10 +1013,11 @@ public class HomeActivity extends Activity {
      * switches it to Lite from then on. Decided once; Talkies settings → Effects can still pick Full.
      */
     private void judgeSmoothness() {
+        if (android.os.SystemClock.uptimeMillis() < 15_000) return; // Allow boot/startup I/O to settle
         long[] gaps = frameGaps.clone();
         Arrays.sort(gaps);
         long median = gaps[SMOOTH_FRAMES / 2];
-        boolean slow = median > 25_000_000L;
+        boolean slow = median > 33_333_333L; // Sub-30 FPS threshold
         prefs.edit().putBoolean("slow_tv", slow).apply();
         Log.i(TAG, "Smoothness: median frame " + median / 100_000 / 10f + " ms" + (slow ? ", slow: Auto is Lite from now" : ""));
         if (slow) {
@@ -1563,7 +1565,7 @@ public class HomeActivity extends Activity {
             chanScrolls.add(hsv);
             chanCards.add(cards);
             final int rr = r;
-            Spring sp = new Spring(0.34f, 1f, px(chanCol[rr] * (w + CH_GAP)), 0.25f);
+            Spring sp = new Spring(0.26f, 0.90f, px(chanCol[rr] * (w + CH_GAP)), 0.25f);
             chanSprings.add(sp);
             hsv.post(() -> hsv.scrollTo(Math.round(sp.value), 0));
         }
@@ -2233,17 +2235,23 @@ public class HomeActivity extends Activity {
 
     private void scaleTo(View v, float scale) {
         Spring sp = scaleSprings.get(v);
-        if (sp == null) scaleSprings.put(v, sp = new Spring(0.34f, 0.74f, v.getScaleX()));
+        if (sp == null) scaleSprings.put(v, sp = new Spring(0.22f, 0.82f, v.getScaleX()));
         sp.target = scale;
+        if (v.getLayerType() != View.LAYER_TYPE_HARDWARE) {
+            v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        }
         startMotion();
     }
 
     private RectF rectOf(View v) {
-        int[] a = new int[2], b = new int[2];
-        v.getLocationInWindow(a);
-        ring.getLocationInWindow(b);
-        float l = a[0] - b[0], t = a[1] - b[1];
-        tmp.set(l, t, l + v.getWidth() * v.getScaleX(), t + v.getHeight() * v.getScaleY());
+        v.getLocationInWindow(locA);
+        ring.getLocationInWindow(locB);
+        float l = locA[0] - locB[0], t = locA[1] - locB[1];
+        float sx = v.getScaleX(), sy = v.getScaleY();
+        float w = v.getWidth(), h = v.getHeight();
+        float cx = l + w / 2f, cy = t + h / 2f;
+        float hw = (w * sx) / 2f, hh = (h * sy) / 2f;
+        tmp.set(cx - hw, cy - hh, cx + hw, cy + hh);
         return tmp;
     }
 
@@ -2288,11 +2296,18 @@ public class HomeActivity extends Activity {
         for (java.util.Iterator<Map.Entry<View, Spring>> it = scaleSprings.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<View, Spring> e = it.next();
             Spring sp = e.getValue();
+            View v = e.getKey();
             boolean m = sp.step(dt);
-            e.getKey().setScaleX(sp.value);
-            e.getKey().setScaleY(sp.value);
-            if (m) moving = true;
-            else if (sp.target == 1f) it.remove();
+            v.setScaleX(sp.value);
+            v.setScaleY(sp.value);
+            if (m) {
+                moving = true;
+            } else {
+                if (v.getLayerType() != View.LAYER_TYPE_NONE) {
+                    v.setLayerType(View.LAYER_TYPE_NONE, null);
+                }
+                if (sp.target == 1f) it.remove();
+            }
         }
         snapRing();
         if (moving || now < followUntil) android.view.Choreographer.getInstance().postFrameCallback(this::doMotion);

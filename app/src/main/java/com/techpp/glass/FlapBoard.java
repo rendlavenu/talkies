@@ -192,4 +192,9 @@ final class FlapBoard extends View {
         canvas.restore();
         canvas.drawRect(cell.left, mid - gap / 6, cell.right, mid + gap / 6, hinge);
     }
+
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
+    }
 }
