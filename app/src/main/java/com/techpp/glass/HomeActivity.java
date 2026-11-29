@@ -2454,18 +2454,22 @@ public class HomeActivity extends Activity {
             String action = id != 0 ? RemoteKeys.action(this, id) : null;
             if (action != null) {
                 if (e.getAction() == KeyEvent.ACTION_UP && !RemoteKeys.burst(e, id)) {
-                    if (RemoteKeys.RECENTS.equals(action)) openRecents();
-                    else if (RemoteKeys.ALL_APPS.equals(action)) focusGrid(0);
-                    else if (RemoteKeys.INPUTS.equals(action)) openInputs();
-                    else if (RemoteKeys.CONTROL.equals(action)) openControlCenter();
-                    else if (RemoteKeys.TALKIES_SETTINGS.equals(action)) openSettingsMenu();
-                    else if (action.startsWith(RemoteKeys.APP)) {
+                    if (action.startsWith(RemoteKeys.APP)) {
                         String pkg = action.substring(RemoteKeys.APP.length());
                         Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
                         if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
                         if (i != null) {
                             try { startActivity(i); } catch (Exception ex) { Log.w(TAG, "Couldn't open app: " + ex); }
                         }
+                    } else if (action.startsWith(RemoteKeys.INPUT)) {
+                        AppEntry.openInput(this, action.substring(RemoteKeys.INPUT.length()), null);
+                    } else if (RemoteKeys.SCREENSAVER.equals(action)) {
+                        Intent dream = screensaverIntent();
+                        if (dream != null) {
+                            try { startActivity(dream); } catch (Exception ex) { Log.w(TAG, "Couldn't start screensaver: " + ex); }
+                        }
+                    } else {
+                        openFromKey(action);
                     }
                 }
                 return true;
@@ -6337,14 +6341,14 @@ public class HomeActivity extends Activity {
         root.removeCallbacks(rereadRows);
         root.removeCallbacks(rereadSavedPicks);
         rowsReadWaiting = false;
-        unregisterReceiver(timeReceiver);
+        try { unregisterReceiver(timeReceiver); } catch (RuntimeException ignored) { }
         started = false;
-        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback);
+        try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) { }
     }
 
     @Override
     protected void onDestroy() {
-        unregisterReceiver(packageReceiver);
+        try { unregisterReceiver(packageReceiver); } catch (RuntimeException ignored) { }
         super.onDestroy();
     }
 

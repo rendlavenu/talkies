@@ -38,11 +38,11 @@ import java.security.MessageDigest;
  */
 final class SelfUpdate {
     private static final String TAG = "GlassSelfUpdate";
-    private static final String LATEST = "https://api.github.com/repos/rajupp/talkies/releases/latest";
+    private static final String LATEST = "https://api.github.com/repos/rendlavenu/talkies/releases/latest";
     /** The only place the APK may come from: this repository's releases. */
-    private static final String RELEASES = "https://github.com/rajupp/talkies/releases/download/";
+    private static final String RELEASES = "https://github.com/rendlavenu/talkies/releases/download/";
     /** The release key's certificate (SHA-256, as apksigner verify --print-certs shows it). */
-    private static final String RELEASE_CERT = "8de7e80b42b39ac43893b7ab34294312136632f07dbf7a633ed1f67df57c4943";
+    private static final String RELEASE_CERT = "d9b6a570f30faea48a7d96a6d7cc4eb2d4fb6c61d54a4b488b006443f24d5ba7";
     static final String ASSET = "talkies.apk";
     private static final long MAX_SIZE = 20L << 20;   // the APK is about 200 KB
     private static final long DAY = 24 * 3600_000L;

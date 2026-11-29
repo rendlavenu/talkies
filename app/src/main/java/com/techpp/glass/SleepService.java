@@ -97,6 +97,7 @@ public class SleepService extends AccessibilityService {
     /** For what waits on other processes: this service's main thread is the one Home's key is waiting on. */
     private static final java.util.concurrent.ExecutorService slowThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private BroadcastReceiver screenOn;
+    private BroadcastReceiver volumeReceiver;
     private Runnable volumeRepeat;
     private final Runnable volumeWatchdog = () -> cancelVolumeRepeat();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -181,7 +182,9 @@ public class SleepService extends AccessibilityService {
                 }
             };
             registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
-            registerReceiver(new BroadcastReceiver() {
+        }
+        if (volumeReceiver == null) {
+            volumeReceiver = new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
                     int stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
                     if (stream == android.media.AudioManager.STREAM_MUSIC) {
@@ -189,7 +192,8 @@ public class SleepService extends AccessibilityService {
                         RemoteKeys.trackVolume(c, vol);
                     }
                 }
-            }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            };
+            registerReceiver(volumeReceiver, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
         }
     }
 
@@ -625,8 +629,27 @@ public class SleepService extends AccessibilityService {
             try { unregisterReceiver(screenOn); } catch (RuntimeException ignored) { }
             screenOn = null;
         }
+        if (volumeReceiver != null) {
+            try { unregisterReceiver(volumeReceiver); } catch (RuntimeException ignored) { }
+            volumeReceiver = null;
+        }
         running = null;
         return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        cancelVolumeRepeat();
+        hideWarning();
+        if (screenOn != null) {
+            try { unregisterReceiver(screenOn); } catch (RuntimeException ignored) { }
+            screenOn = null;
+        }
+        if (volumeReceiver != null) {
+            try { unregisterReceiver(volumeReceiver); } catch (RuntimeException ignored) { }
+            volumeReceiver = null;
+        }
+        running = null;
+        super.onDestroy();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
