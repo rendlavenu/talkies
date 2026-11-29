@@ -36,7 +36,8 @@ final class ServiceRepair {
     public static class Starter extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             restore(c);
-            RemoteKeys.ensureVolume(c);
+            final PendingResult pending = goAsync();
+            RemoteKeys.reapplyVolume(c, pending);
         }
     }
 

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.util.Log;
 import android.view.KeyEvent;
 
@@ -367,24 +369,69 @@ final class RemoteKeys {
         return i;
     }
 
-    /** Restores line-level volume on boot or wake if Android or Sony HAL initialized it to zero. */
-    static void ensureVolume(Context c) {
+    /** Key used in SharedPreferences for the active audio device profile. */
+    private static String volumePrefKey(AudioManager am) {
+        if (am == null) return "last_vol_headphone";
+        try {
+            AudioDeviceInfo[] devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+            for (AudioDeviceInfo d : devices) {
+                int type = d.getType();
+                if (type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                        || type == AudioDeviceInfo.TYPE_LINE_ANALOG
+                        || type == AudioDeviceInfo.TYPE_LINE_DIGITAL) {
+                    return "last_vol_headphone";
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "last_vol_speaker";
+    }
+
+    /** Saves current non-zero volume for the active audio device profile. */
+    static void trackVolume(Context c, int vol) {
+        if (vol <= 0) return;
+        try {
+            AudioManager am = c.getSystemService(AudioManager.class);
+            String key = volumePrefKey(am);
+            c.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putInt(key, vol).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Reapplies the last volume on boot or wake if the Sony HAL clobbered it to zero. */
+    static void reapplyVolume(Context c, android.content.BroadcastReceiver.PendingResult pending) {
         new Thread(() -> {
             try {
-                Thread.sleep(1500);
-                android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+                Thread.sleep(1500); // Allow Sony HAL and device routing to settle
+                AudioManager am = c.getSystemService(AudioManager.class);
                 if (am == null) return;
-                int vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
-                android.content.SharedPreferences p = c.getSharedPreferences("home", Context.MODE_PRIVATE);
-                if (vol == 0) {
-                    int target = p.getInt("last_stream_volume", 75);
-                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
-                    Log.i("GlassKeys", "Restored zeroed STREAM_MUSIC volume to " + target);
-                } else {
-                    p.edit().putInt("last_stream_volume", vol).apply();
+
+                // Never unmute if user deliberately pressed Mute
+                if (am.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                    Log.i("GlassKeys", "Volume restoration skipped: stream is muted");
+                    return;
                 }
+
+                int vol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                if (vol > 0) {
+                    trackVolume(c, vol);
+                    return;
+                }
+
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                String key = volumePrefKey(am);
+                // Headphone default 75% (+4 dBu line-level for Edifier), Speaker default 15%
+                int defaultTarget = "last_vol_headphone".equals(key) ? Math.round(max * 0.75f) : Math.round(max * 0.15f);
+                int target = c.getSharedPreferences("home", Context.MODE_PRIVATE).getInt(key, defaultTarget);
+                target = Math.max(1, Math.min(target, max));
+
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+                Log.i("GlassKeys", "Restored zeroed " + key + " to " + target + "/" + max);
             } catch (Exception e) {
-                Log.w("GlassKeys", "Volume check skipped: " + e);
+                Log.w("GlassKeys", "Volume restoration failed: " + e);
+            } finally {
+                if (pending != null) pending.finish();
             }
         }, "VolumeRestore").start();
     }

@@ -6279,7 +6279,6 @@ public class HomeActivity extends Activity {
         if (sportsOn.contains("cricket")) cricket.refreshIfStale(this::onMatches);
         if (anyFootball()) football.refreshIfStale(this::onFootball);
         weather.refreshIfStale(this::onWeather);
-        RemoteKeys.ensureVolume(this);
         if (prefs.getBoolean("bing_wallpaper", false)) bing.refreshIfStale(this::loadWallpaper);
         nextFromFolder(null);  // no network needed, but the same moments: a new day's picture while you can see it
         if (forYou) trending.refreshIfStale(this::onPicks);

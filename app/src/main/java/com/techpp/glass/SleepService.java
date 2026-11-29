@@ -160,6 +160,7 @@ public class SleepService extends AccessibilityService {
         if (screenOn == null) {
             screenOn = new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
+                    RemoteKeys.reapplyVolume(c, null);
                     if (!homeOnWake(c)) return;
                     long on = SystemClock.elapsedRealtime();
                     // After the TV has put its last source back; not if you've already pressed a button.
@@ -167,6 +168,15 @@ public class SleepService extends AccessibilityService {
                 }
             };
             registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    int stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+                    if (stream == android.media.AudioManager.STREAM_MUSIC) {
+                        int vol = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", 0);
+                        RemoteKeys.trackVolume(c, vol);
+                    }
+                }
+            }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
         }
     }
 
