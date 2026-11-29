@@ -367,5 +367,27 @@ final class RemoteKeys {
         return i;
     }
 
+    /** Restores line-level volume on boot or wake if Android or Sony HAL initialized it to zero. */
+    static void ensureVolume(Context c) {
+        new Thread(() -> {
+            try {
+                Thread.sleep(1500);
+                android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+                if (am == null) return;
+                int vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                android.content.SharedPreferences p = c.getSharedPreferences("home", Context.MODE_PRIVATE);
+                if (vol == 0) {
+                    int target = p.getInt("last_stream_volume", 75);
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
+                    Log.i("GlassKeys", "Restored zeroed STREAM_MUSIC volume to " + target);
+                } else {
+                    p.edit().putInt("last_stream_volume", vol).apply();
+                }
+            } catch (Exception e) {
+                Log.w("GlassKeys", "Volume check skipped: " + e);
+            }
+        }, "VolumeRestore").start();
+    }
+
     static List<Integer> codes(Context c) { return new ArrayList<>(all(c).keySet()); }
 }

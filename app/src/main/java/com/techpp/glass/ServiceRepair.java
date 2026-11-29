@@ -34,7 +34,10 @@ final class ServiceRepair {
 
     /** Boot and app updates: put the service back without waiting for Talkies to be opened. */
     public static class Starter extends BroadcastReceiver {
-        @Override public void onReceive(Context c, Intent i) { restore(c); }
+        @Override public void onReceive(Context c, Intent i) {
+            restore(c);
+            RemoteKeys.ensureVolume(c);
+        }
     }
 
     static boolean canRepair(Context c) {

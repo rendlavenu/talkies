@@ -4531,6 +4531,7 @@ public class HomeActivity extends Activity {
 
     /** Talkies settings → Updates (and the top of What's new): the latest version; OK checks again and installs it. */
     private void addUpdatesRow() {
+        if (!SelfUpdate.takesReleases(this)) return;
         final View[] up = new View[1];
         up[0] = addRow("Updates", SelfUpdate.summary(this), () -> SelfUpdate.checkAndInstall(this, st -> runOnUiThread(() -> {
             if (up[0].isAttachedToWindow()) setStatus(up[0], st);
@@ -6270,13 +6271,15 @@ public class HomeActivity extends Activity {
      */
     private void refreshOnline() {
         android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
-        if (!inFront || !hasWindowFocus() || power == null || !power.isInteractive()) {
-            Log.i(TAG, "Refresh skipped: " + (!inFront ? "another app in front" : !hasWindowFocus() ? "screensaver or dialog on top" : "display off"));
+        boolean behind = root == null || root.getWindowVisibility() != View.VISIBLE;
+        if (!inFront || behind || power == null || !power.isInteractive()) {
+            Log.i(TAG, "Refresh skipped: " + (!inFront ? "another app in front" : behind ? "screensaver or dialog on top" : "display off"));
             return;
         }
         if (sportsOn.contains("cricket")) cricket.refreshIfStale(this::onMatches);
         if (anyFootball()) football.refreshIfStale(this::onFootball);
         weather.refreshIfStale(this::onWeather);
+        RemoteKeys.ensureVolume(this);
         if (prefs.getBoolean("bing_wallpaper", false)) bing.refreshIfStale(this::loadWallpaper);
         nextFromFolder(null);  // no network needed, but the same moments: a new day's picture while you can see it
         if (forYou) trending.refreshIfStale(this::onPicks);
