@@ -135,6 +135,13 @@ final class ScoreCard {
         card = null;
     }
 
+    void close() {
+        hide();
+        worker.shutdownNow();
+        if (cricket != null) cricket.close();
+        if (football != null) football.close();
+    }
+
     private boolean add() {
         float dp = service.getResources().getDisplayMetrics().density;
         Typeface font = service.getResources().getFont(R.font.outfit);

@@ -41,12 +41,17 @@ final class Keys {
         File f = file(c, name);
         if (text == null || text.trim().isEmpty()) return !f.exists() || f.delete();
         File tmp = new File(f.getPath() + ".tmp");
-        try (OutputStream out = new FileOutputStream(tmp)) {
-            out.write(text.trim().getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            return false;
+        try {
+            try (OutputStream out = new FileOutputStream(tmp)) {
+                out.write(text.trim().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                return false;
+            }
+            if (f.exists()) f.delete();
+            return tmp.renameTo(f);
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
-        return tmp.renameTo(f);
     }
 
     /** "…3fb6": enough to tell keys apart, never the key. */

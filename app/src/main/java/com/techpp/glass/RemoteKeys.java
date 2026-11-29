@@ -340,7 +340,14 @@ final class RemoteKeys {
     /** The app before this one, from those opened through Talkies, so pressing again flips between the two. */
     private static void previous(SleepService s) {
         android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
-        String now = root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
+        String now = null;
+        if (root != null) {
+            try {
+                if (root.getPackageName() != null) now = root.getPackageName().toString();
+            } finally {
+                root.recycle();
+            }
+        }
         PackageManager pm = s.getPackageManager();
         List<String> recent = RecentApps.all(s);
         for (int i = now == null ? 1 : 0; i < recent.size(); i++) {

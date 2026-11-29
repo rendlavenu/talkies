@@ -185,10 +185,21 @@ final class WatchNext {
             if (b == null) return null;
             int w = 32, h = Math.max(1, b.getHeight() * w / b.getWidth());
             Bitmap big = Bitmap.createScaledBitmap(b, w, h, true);
-            for (int k = 2; w * k <= 640; k *= 2) big = Bitmap.createScaledBitmap(big, w * k, h * k, true);  // doubling: no blocks
+            if (big != b) b.recycle();
+            for (int k = 2; w * k <= 640; k *= 2) {
+                Bitmap next = Bitmap.createScaledBitmap(big, w * k, h * k, true);
+                if (next != big) big.recycle();
+                big = next;
+            }
             File tmp = new File(out.getPath() + ".part");
-            try (OutputStream o = new FileOutputStream(tmp)) { big.compress(Bitmap.CompressFormat.JPEG, 85, o); }
-            return tmp.renameTo(out) ? out : null;
+            try {
+                try (OutputStream o = new FileOutputStream(tmp)) { big.compress(Bitmap.CompressFormat.JPEG, 85, o); }
+                if (out.exists()) out.delete();
+                return tmp.renameTo(out) ? out : null;
+            } finally {
+                big.recycle();
+                if (tmp.exists()) tmp.delete();
+            }
         } catch (Exception | OutOfMemoryError e) {
             Log.w(TAG, "Blur failed: " + e.getClass().getSimpleName());
             return null;
@@ -227,13 +238,23 @@ final class WatchNext {
             BitmapFactory.Options o = new BitmapFactory.Options();
             Bitmap b = BitmapFactory.decodeStream(in, null, o);
             if (b == null) return null;
-            if (b.getWidth() > width) b = Bitmap.createScaledBitmap(b, width, Math.max(1, b.getHeight() * width / b.getWidth()), true);
+            if (b.getWidth() > width) {
+                Bitmap scaled = Bitmap.createScaledBitmap(b, width, Math.max(1, b.getHeight() * width / b.getWidth()), true);
+                if (scaled != b) b.recycle();
+                b = scaled;
+            }
             boolean alpha = b.hasAlpha();
             File done = alpha ? png : f, tmp = new File(dir, done.getName() + ".part");
-            try (OutputStream out = new FileOutputStream(tmp)) {
-                b.compress(alpha ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, out);
+            try {
+                try (OutputStream out = new FileOutputStream(tmp)) {
+                    b.compress(alpha ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, out);
+                }
+                if (done.exists()) done.delete();
+                return tmp.renameTo(done) ? done : null;
+            } finally {
+                b.recycle();
+                if (tmp.exists()) tmp.delete();
             }
-            return tmp.renameTo(done) ? done : null;
         } catch (Exception e) {
             Uri u = Uri.parse(uri);
             Log.w(TAG, "Artwork failed: " + e.getClass().getSimpleName() + " from " + u.getScheme() + "://" + u.getHost());

@@ -167,7 +167,13 @@ public class SleepService extends AccessibilityService {
                 return;
             }
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root != null && root.getPackageName() != null && stockPackages.contains(root.getPackageName().toString())) openHome();
+            if (root != null) {
+                try {
+                    if (root.getPackageName() != null && stockPackages.contains(root.getPackageName().toString())) openHome();
+                } finally {
+                    root.recycle();
+                }
+            }
         }, 500);
         // Waking from standby isn't a restart: the TV may bring back the last input or app. Registered always, so
         // the setting works without restarting the service; the TV keeps this process up while the service runs.
@@ -346,7 +352,14 @@ public class SleepService extends AccessibilityService {
         slowThread.execute(() -> {
             try {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
-                CharSequence name = root == null ? null : root.getPackageName();
+                CharSequence name = null;
+                if (root != null) {
+                    try {
+                        name = root.getPackageName();
+                    } finally {
+                        root.recycle();
+                    }
+                }
                 if (name == null) return;  // some apps don't say
                 String pkg = name.toString();
                 android.content.pm.PackageManager pm = getPackageManager();
@@ -624,7 +637,10 @@ public class SleepService extends AccessibilityService {
         ServiceRepair.disconnected(this, SleepService.class);
         cancelVolumeRepeat();
         hideWarning();
-        if (scoreCard != null) scoreCard.hide();
+        if (scoreCard != null) {
+            scoreCard.close();
+            scoreCard = null;
+        }
         if (screenOn != null) {
             try { unregisterReceiver(screenOn); } catch (RuntimeException ignored) { }
             screenOn = null;
@@ -640,6 +656,10 @@ public class SleepService extends AccessibilityService {
     @Override public void onDestroy() {
         cancelVolumeRepeat();
         hideWarning();
+        if (scoreCard != null) {
+            scoreCard.close();
+            scoreCard = null;
+        }
         if (screenOn != null) {
             try { unregisterReceiver(screenOn); } catch (RuntimeException ignored) { }
             screenOn = null;
@@ -677,14 +697,25 @@ public class SleepService extends AccessibilityService {
         if (text == null) return;
         if (SystemClock.uptimeMillis() > pendingUntil) { pendingSearch = null; return; }
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || !Cricket.HOTSTAR.contentEquals(root.getPackageName())) return;
-        List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(SEARCH_BAR);
-        if (found.isEmpty()) return;
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        if (found.get(0).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            pendingSearch = null;
-            Log.i(TAG, "Searched JioHotstar for " + text);
+        if (root == null) return;
+        List<AccessibilityNodeInfo> found = java.util.Collections.emptyList();
+        try {
+            if (!Cricket.HOTSTAR.contentEquals(root.getPackageName())) return;
+            found = root.findAccessibilityNodeInfosByViewId(SEARCH_BAR);
+            if (found == null || found.isEmpty()) return;
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            if (found.get(0).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                pendingSearch = null;
+                Log.i(TAG, "Searched JioHotstar for " + text);
+            }
+        } finally {
+            if (found != null) {
+                for (AccessibilityNodeInfo node : found) {
+                    if (node != null) node.recycle();
+                }
+            }
+            root.recycle();
         }
     }
 

@@ -2460,6 +2460,8 @@ public class HomeActivity extends Activity {
                         if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
                         if (i != null) {
                             try { startActivity(i); } catch (Exception ex) { Log.w(TAG, "Couldn't open app: " + ex); }
+                        } else {
+                            Toast.makeText(this, "App not installed: " + pkg, Toast.LENGTH_SHORT).show();
                         }
                     } else if (action.startsWith(RemoteKeys.INPUT)) {
                         AppEntry.openInput(this, action.substring(RemoteKeys.INPUT.length()), null);
@@ -2793,6 +2795,7 @@ public class HomeActivity extends Activity {
     }
 
     private void startApp(Intent i, Bundle options) {
+        if (i == null) return;
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options);
             String pkg = i.getPackage() != null ? i.getPackage() : i.getComponent() != null ? i.getComponent().getPackageName() : null;
@@ -2816,6 +2819,7 @@ public class HomeActivity extends Activity {
     }
 
     private void start(Intent i) {
+        if (i == null) return;
         if (i.getAction() != null && i.getAction().startsWith("android.settings.") || i.getComponent() != null
                 && i.getComponent().getPackageName().contains("settings")) HomeState.openingSettings(this, i);
         try {
@@ -5360,9 +5364,16 @@ public class HomeActivity extends Activity {
                 out.compress(Bitmap.CompressFormat.JPEG, 90, f);
             }
             out.recycle();
-            if (pkg != null) return tmp.renameTo(AppEntry.customImage(pkg));
-            removeOwnWallpaper();
-            return tmp.renameTo(new File(dir, "wallpaper.jpg"));
+            try {
+                File dest = pkg != null ? AppEntry.customImage(pkg) : new File(dir, "wallpaper.jpg");
+                if (pkg == null) removeOwnWallpaper();
+                if (dest.exists()) dest.delete();
+                boolean ok = tmp.renameTo(dest);
+                if (!ok) tmp.delete();
+                return ok;
+            } finally {
+                if (tmp.exists()) tmp.delete();
+            }
         } catch (Exception | OutOfMemoryError e) {
             Log.w(TAG, "Couldn't save the wallpaper: " + e);
             return false;
@@ -6224,6 +6235,7 @@ public class HomeActivity extends Activity {
         IntentFilter t = new IntentFilter(Intent.ACTION_TIME_TICK);
         t.addAction(Intent.ACTION_TIME_CHANGED);
         t.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        try { unregisterReceiver(timeReceiver); } catch (RuntimeException ignored) { }
         register(timeReceiver, t);
         started = true;
         if (appsStale) {
@@ -6231,6 +6243,10 @@ public class HomeActivity extends Activity {
             reloadApps();
         }
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (netCallback != null) {
+            try { cm.unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) { }
+            netCallback = null;
+        }
         netCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {
                 runOnUiThread(() -> {
@@ -6343,12 +6359,20 @@ public class HomeActivity extends Activity {
         rowsReadWaiting = false;
         try { unregisterReceiver(timeReceiver); } catch (RuntimeException ignored) { }
         started = false;
-        try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) { }
+        if (netCallback != null) {
+            try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) { }
+            netCallback = null;
+        }
     }
 
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(packageReceiver); } catch (RuntimeException ignored) { }
+        if (weather != null) weather.close();
+        if (cricket != null) cricket.close();
+        if (football != null) football.close();
+        if (trending != null) trending.close();
+        try { background.shutdownNow(); } catch (Exception ignored) { }
         super.onDestroy();
     }
 

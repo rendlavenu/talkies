@@ -450,11 +450,21 @@ final class Football {
         }
     }
 
+    void close() {
+        worker.shutdownNow();
+    }
+
     private void write(JSONArray a) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
         File tmp = new File(dir, "matches.json.tmp");
-        try (OutputStream out = new FileOutputStream(tmp)) { out.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
-        if (!tmp.renameTo(new File(dir, "matches.json"))) throw new IOException("Cannot save matches");
+        try {
+            try (OutputStream out = new FileOutputStream(tmp)) { out.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
+            File dest = new File(dir, "matches.json");
+            if (dest.exists()) dest.delete();
+            if (!tmp.renameTo(dest)) throw new IOException("Cannot save matches");
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

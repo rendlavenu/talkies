@@ -507,7 +507,7 @@ final class Weather {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15_000);
         c.setReadTimeout(20_000);
-        c.setRequestProperty("User-Agent", "Talkies/1.0 (+https://github.com/rajupp/talkies)");
+        c.setRequestProperty("User-Agent", "Talkies/1.0 (+https://github.com/rendlavenu/talkies)");
         try {
             if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode() + " from " + new URL(url).getHost());
             try (InputStream in = c.getInputStream()) { return new String(readAll(in), StandardCharsets.UTF_8); }
@@ -521,6 +521,10 @@ final class Weather {
     private static JSONArray getArray(String url) throws Exception {
         String s = fetch(url).trim();
         return s.isEmpty() ? new JSONArray() : new JSONArray(s);
+    }
+
+    void close() {
+        worker.shutdownNow();
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

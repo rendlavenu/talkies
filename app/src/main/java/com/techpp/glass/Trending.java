@@ -839,16 +839,26 @@ final class Trending {
             if (p.poster != null) keep.add(p.poster.getName());
         }
         File tmp = new File(dir, "picks.json.tmp");
-        try (OutputStream out = new FileOutputStream(tmp)) { out.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
-        if (!tmp.renameTo(new File(dir, "picks.json"))) throw new IOException("Cannot save picks");
+        try {
+            try (OutputStream out = new FileOutputStream(tmp)) { out.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
+            File dest = new File(dir, "picks.json");
+            if (dest.exists()) dest.delete();
+            if (!tmp.renameTo(dest)) throw new IOException("Cannot save picks");
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
         File[] files = dir.listFiles();
         if (files != null) for (File f : files) if (f.getName().endsWith(".jpg") && !keep.contains(f.getName())) f.delete();
+    }
+
+    void close() {
+        worker.shutdownNow();
     }
 
     private boolean installed(String pkg) {
         try {
             return ctx.getPackageManager().getApplicationInfo(pkg, 0).enabled;
-        } catch (PackageManager.NameNotFoundException e) {
+        } catch (Exception e) {
             return false;
         }
     }
@@ -916,14 +926,19 @@ final class Trending {
         c.setConnectTimeout(15_000);
         c.setReadTimeout(30_000);
         File tmp = new File(to.getPath() + ".part");
-        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp)) {
-            byte[] b = new byte[16384];
-            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
-        } catch (IOException e) {
-            c.disconnect();
-            throw e;
+        try {
+            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp)) {
+                byte[] b = new byte[16384];
+                for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            } catch (IOException e) {
+                c.disconnect();
+                throw e;
+            }
+            if (to.exists()) to.delete();
+            if (!tmp.renameTo(to)) throw new IOException("Cannot save " + to.getName());
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
-        if (!tmp.renameTo(to)) throw new IOException("Cannot save " + to.getName());
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

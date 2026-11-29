@@ -147,7 +147,10 @@ public class WatchService extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         main.removeCallbacks(retryAttach);
-        if (sessions != null) sessions.removeOnActiveSessionsChangedListener(onChange);
+        if (sessions != null) {
+            try { sessions.removeOnActiveSessionsChangedListener(onChange); } catch (Exception ignored) { }
+            sessions = null;
+        }
         for (Watch w : watching.values().toArray(new Watch[0])) stop(w);
     }
 
@@ -168,7 +171,7 @@ public class WatchService extends NotificationListenerService {
 
     private void stop(Watch w) {
         main.removeCallbacks(w.save);
-        w.c.unregisterCallback(w);
+        try { w.c.unregisterCallback(w); } catch (Exception ignored) { }
         watching.remove(w.c);
     }
 

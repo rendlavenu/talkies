@@ -56,10 +56,15 @@ final class Backup {
             JSONObject all = new JSONObject().put("version", VERSION).put("saved_at", System.currentTimeMillis())
                     .put("prefs", prefs).put("files", files);
             File f = file(c), tmp = new File(f.getPath() + ".tmp");
-            try (OutputStream out = new FileOutputStream(tmp)) {
-                out.write(all.toString(1).getBytes(StandardCharsets.UTF_8));
+            try {
+                try (OutputStream out = new FileOutputStream(tmp)) {
+                    out.write(all.toString(1).getBytes(StandardCharsets.UTF_8));
+                }
+                if (f.exists()) f.delete();
+                if (!tmp.renameTo(f)) return false;
+            } finally {
+                if (tmp.exists()) tmp.delete();
             }
-            if (!tmp.renameTo(f)) return false;
             Log.i(TAG, "Saved " + f.length() + " bytes");   // never what's in it: it holds the keys
             return true;
         } catch (Exception e) {

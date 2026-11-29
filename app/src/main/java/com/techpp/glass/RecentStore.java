@@ -102,9 +102,7 @@ final class RecentStore {
                 if (o.getString("id").equals(id) || perApp.merge(o.getString("pkg"), 1, Integer::sum) > PER_APP) continue;
                 out.put(o);
             }
-            File tmp = new File(dir, "recent.json.tmp");
-            try (OutputStream o = new FileOutputStream(tmp)) { o.write(out.toString().getBytes(StandardCharsets.UTF_8)); }
-            if (!tmp.renameTo(new File(dir, "recent.json"))) return null;
+            write(c, out);
             Set<String> keep = new HashSet<>();
             for (int i = 0; i < out.length(); i++) keep.add(out.getJSONObject(i).optString("image"));
             File[] files = dir.listFiles();
@@ -204,9 +202,21 @@ final class RecentStore {
     }
 
     private static void write(Context c, JSONArray a) throws Exception {
+        File target = new File(dir(c), "recent.json");
         File tmp = new File(dir(c), "recent.json.tmp");
-        try (OutputStream o = new FileOutputStream(tmp)) { o.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
-        if (!tmp.renameTo(new File(dir(c), "recent.json"))) throw new java.io.IOException("Cannot save");
+        try {
+            try (OutputStream o = new FileOutputStream(tmp)) { o.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
+            if (target.exists()) target.delete();
+            if (!tmp.renameTo(target)) {
+                try (InputStream in = new FileInputStream(tmp); OutputStream out = new FileOutputStream(target)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
     }
 
     /** Forgets one entry (hold OK → Remove from Continue). */
@@ -280,14 +290,18 @@ final class RecentStore {
         if (files != null) for (File f : files) f.delete();
     }
 
-    private static JSONArray read(Context c) throws Exception {
+    private static JSONArray read(Context c) {
         File f = new File(dir(c), "recent.json");
-        if (!f.isFile()) return new JSONArray();
+        if (!f.isFile() || f.length() == 0) return new JSONArray();
         try (InputStream in = new FileInputStream(f)) {
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            return new JSONArray(new String(b.toByteArray(), StandardCharsets.UTF_8));
+            String s = new String(b.toByteArray(), StandardCharsets.UTF_8).trim();
+            return s.isEmpty() ? new JSONArray() : new JSONArray(s);
+        } catch (Exception e) {
+            Log.w(TAG, "Corrupt or unreadable recent.json, resetting: " + e);
+            return new JSONArray();
         }
     }
 }

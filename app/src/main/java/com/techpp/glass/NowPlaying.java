@@ -23,8 +23,8 @@ final class NowPlaying {
         try {
             MediaSessionManager m = c.getSystemService(MediaSessionManager.class);
             list = m == null ? null : m.getActiveSessions(new ComponentName(c, WatchService.class));
-        } catch (SecurityException e) {
-            return null;  // notification access is off
+        } catch (Exception e) {
+            return null;  // notification access is off or service unavailable
         }
         if (list == null) return null;
         for (MediaController s : list) if (ours(c, s) && playing(s) && !title(s).isEmpty()) return s;

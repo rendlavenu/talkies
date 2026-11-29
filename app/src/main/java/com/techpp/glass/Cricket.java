@@ -166,8 +166,14 @@ final class Cricket {
                 JSONArray events = fetch();
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
                 File tmp = new File(dir, "matches.json.tmp");
-                try (OutputStream out = new FileOutputStream(tmp)) { out.write(events.toString().getBytes(StandardCharsets.UTF_8)); }
-                if (!tmp.renameTo(new File(dir, "matches.json"))) throw new IOException("Cannot save");
+                try {
+                    try (OutputStream out = new FileOutputStream(tmp)) { out.write(events.toString().getBytes(StandardCharsets.UTF_8)); }
+                    File dest = new File(dir, "matches.json");
+                    if (dest.exists()) dest.delete();
+                    if (!tmp.renameTo(dest)) throw new IOException("Cannot save");
+                } finally {
+                    if (tmp.exists()) tmp.delete();
+                }
                 List<Match> list = parse(events, Region.country(ctx));
                 boolean anyLive = false;
                 for (Match m : list) anyLive |= m.live || m.paused;  // a paused match is checked as often: play resumes
@@ -396,6 +402,10 @@ final class Cricket {
         if (n.contains("lanka premier league")) return FANCODE;
         if (n.contains("asia cup")) return SONYLIV;
         return HOTSTAR;
+    }
+
+    void close() {
+        worker.shutdownNow();
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

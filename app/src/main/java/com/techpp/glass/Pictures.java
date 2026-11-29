@@ -38,10 +38,14 @@ final class Pictures {
     private static String key(File f, int sample) { return f.getPath() + "@" + sample + "@" + f.lastModified(); }
 
     /** The picture if it's already decoded, else null. */
-    static Bitmap ready(File f, int sample) { return DECODED.get(key(f, sample)); }
+    static Bitmap ready(File f, int sample) { return f == null ? null : DECODED.get(key(f, sample)); }
 
     /** Decodes at 1/sample size in the background, then calls back on the main thread (with null if it can't). */
     static void load(File f, int sample, Done done) {
+        if (f == null || !f.exists()) {
+            if (done != null) MAIN.post(() -> done.with(null));
+            return;
+        }
         String key = key(f, sample);
         DECODERS.execute(() -> {
             Bitmap b = DECODED.get(key);
@@ -54,7 +58,7 @@ final class Pictures {
                 if (b != null) DECODED.put(key, b);
             }
             Bitmap picture = b;
-            MAIN.post(() -> done.with(picture));
+            if (done != null) MAIN.post(() -> done.with(picture));
         });
     }
 
