@@ -95,6 +95,10 @@ final class RemoteKeys {
                 case -587: return "Google Play button";
                 case 3004: return "SonyLIV button";
                 case KeyEvent.KEYCODE_NOTIFICATION: return "Settings button";
+                case KeyEvent.KEYCODE_PROG_RED: return "Red button";
+                case KeyEvent.KEYCODE_PROG_GREEN: return "Green button";
+                case KeyEvent.KEYCODE_PROG_YELLOW: return "Yellow button";
+                case KeyEvent.KEYCODE_PROG_BLUE: return "Blue button";
             }
         }
         if (TCL) {
@@ -181,9 +185,20 @@ final class RemoteKeys {
         }
     }
 
-    static String action(Context c, int code) { return prefs(c).getString("k" + code, null); }
+    static String action(Context c, int code) {
+        String val = prefs(c).getString("k" + code, null);
+        if (val != null) return val;
+        if (SONY && !prefs(c).getBoolean("sony_defaults_initialized", false)) {
+            if (code == KeyEvent.KEYCODE_PROG_RED) return RECENTS;
+            if (code == KeyEvent.KEYCODE_PROG_GREEN) return APP + "com.syha01.tsuzukutv";
+            if (code == KeyEvent.KEYCODE_PROG_YELLOW) return APP + "org.smarttube.beta";
+            if (code == KeyEvent.KEYCODE_PROG_BLUE) return APP + "in.startv.hotstar";
+        }
+        return null;
+    }
 
     static void set(Context c, int code, String action) {
+        prefs(c).edit().putBoolean("sony_defaults_initialized", true).apply();
         // Back to normal drops the hold job too.
         if (action == null) prefs(c).edit().remove("k" + code).remove("h" + code).apply();
         else prefs(c).edit().putString("k" + code, action).apply();
@@ -193,6 +208,7 @@ final class RemoteKeys {
     static String holdAction(Context c, int code) { return prefs(c).getString("h" + code, null); }
 
     static void setHold(Context c, int code, String action) {
+        prefs(c).edit().putBoolean("sony_defaults_initialized", true).apply();
         if (action == null) prefs(c).edit().remove("h" + code).apply();
         else prefs(c).edit().putString("h" + code, action).apply();
     }
@@ -200,13 +216,20 @@ final class RemoteKeys {
     /** Button id ({@link #id}) → action, in id order. */
     static Map<Integer, String> all(Context c) {
         Map<Integer, String> out = new TreeMap<>();
-        for (Map.Entry<String, ?> e : prefs(c).getAll().entrySet()) {
+        SharedPreferences p = prefs(c);
+        for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
             if (!e.getKey().startsWith("k")) continue;  // hold jobs
             try {
                 out.put(Integer.parseInt(e.getKey().substring(1)), String.valueOf(e.getValue()));
             } catch (RuntimeException ignored) {
                 // Not ours.
             }
+        }
+        if (out.isEmpty() && SONY && !p.getBoolean("sony_defaults_initialized", false)) {
+            out.put(KeyEvent.KEYCODE_PROG_RED, RECENTS);
+            out.put(KeyEvent.KEYCODE_PROG_GREEN, APP + "com.syha01.tsuzukutv");
+            out.put(KeyEvent.KEYCODE_PROG_YELLOW, APP + "org.smarttube.beta");
+            out.put(KeyEvent.KEYCODE_PROG_BLUE, APP + "in.startv.hotstar");
         }
         return out;
     }
