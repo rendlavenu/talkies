@@ -4245,6 +4245,8 @@ public class HomeActivity extends Activity {
             "com.hisense.fte", "com.vt.fte", "com.hisense.storemode", "com.vt.storemode", "com.hisense.tv.ota",
             "com.hisense.remoteupgrade", "com.vt.tv.ota", "com.vt.remoteupgrade",
             "com.sony.dtv.imanual", "com.sony.dtv.demomode", "com.sony.dtv.demosupport", "com.sony.dtv.multiscreendemo",
+            "com.sony.dtv.demosystemsupport", "com.sony.dtv.accessibility.tutorial", "com.sony.dtv.customersupport",
+            "com.sony.dtv.promos", "com.sony.dtv.livingfit", "com.sony.dtv.eulaviewer", "com.sony.dtv.smarthelp",
             "com.xiaomi.mitv.handbook", "com.xiaomi.mitv.manualhelp", "com.xiaomi.mitv.updateservice",
             "com.xiaomi.mitv.upgrade", "com.duokan.factorytest", "org.droidtv.demome", "com.Smartdevice.emanual"));
 
@@ -6062,7 +6064,14 @@ public class HomeActivity extends Activity {
         }
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         netCallback = new ConnectivityManager.NetworkCallback() {
-            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) { runOnUiThread(() -> updateNetwork(c)); }
+            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {
+                runOnUiThread(() -> {
+                    updateNetwork(c);
+                    if (c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        refreshOnline();
+                    }
+                });
+            }
             @Override public void onLost(Network n) { runOnUiThread(() -> updateNetwork(null)); }
         };
         cm.registerDefaultNetworkCallback(netCallback);
@@ -6148,8 +6157,7 @@ public class HomeActivity extends Activity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL
-                || (level == TRIM_MEMORY_UI_HIDDEN && lowMemory())) Pictures.clear();
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Pictures.clear();
     }
 
     @Override
@@ -6191,7 +6199,9 @@ public class HomeActivity extends Activity {
         // Give Android time to bind the service after Talkies (re)starts before calling it stopped.
         root.removeCallbacks(checkService);
         root.postDelayed(checkService, 6000);
-        refreshOnline();   // back on the home screen: catch up on anything that went stale meanwhile
+        // Grace period on wake so Wi-Fi/DHCP and DNS settle before querying APIs
+        root.removeCallbacks(refreshAfterFocus);
+        root.postDelayed(refreshAfterFocus, 2500);
         root.removeCallbacks(reorderApps);
         if (appsOrder() == ORDER_RECENT && !recentSig.equals(String.join(",", RecentApps.all(this)))) root.postDelayed(reorderApps, 800);
     }

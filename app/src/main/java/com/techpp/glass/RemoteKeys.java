@@ -339,7 +339,9 @@ final class RemoteKeys {
         android.content.pm.ResolveInfo r = pm.resolveActivity(voice, 0);
         if (r != null && r.activityInfo != null && !r.activityInfo.name.contains("EmptyStub")) return voice;
         Intent dream = new Intent(Intent.ACTION_MAIN).setClassName("com.android.systemui", "com.android.systemui.Somnambulator");
-        return pm.resolveActivity(dream, 0) != null ? dream : null;
+        if (pm.resolveActivity(dream, 0) != null) return dream;
+        Intent backdrop = new Intent("android.intent.action.DREAM");
+        return pm.resolveActivity(backdrop, 0) != null ? backdrop : null;
     }
 
     /** A remote button set to one input: remembers its name for the Remote keys list. */
