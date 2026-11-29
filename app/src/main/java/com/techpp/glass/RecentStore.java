@@ -79,6 +79,7 @@ final class RecentStore {
                         ? Bitmap.createScaledBitmap(art, 1280, Math.max(1, art.getHeight() * 1280 / art.getWidth()), true) : art;
                 image = id + ".jpg";
                 try (OutputStream o = new FileOutputStream(new File(dir, image))) { small.compress(Bitmap.CompressFormat.JPEG, 85, o); }
+                if (small != null && small != art) small.recycle();
             } else if (fromCard != null && fromCard.isFile()) {
                 image = id + ".jpg";
                 try (InputStream in = new FileInputStream(fromCard); OutputStream o = new FileOutputStream(new File(dir, image))) {

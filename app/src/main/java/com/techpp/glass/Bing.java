@@ -39,7 +39,8 @@ final class Bing {
 
     static File file(Context c) {
         File dir = c.getExternalFilesDir(null);
-        return dir == null ? null : new File(dir, FILE);
+        if (dir == null) dir = c.getFilesDir();
+        return new File(dir, FILE);
     }
 
     /** "Kunětická hora Castle, Bohemia, Czechia (© Marek Saroch/Alamy)", for About. */
@@ -66,7 +67,16 @@ final class Bing {
                 if (f != null && img.optBoolean("wp", true) && !(day.equals(prefs.getString("day", "")) && f.isFile())) {
                     File tmp = new File(f.getPath() + ".part");
                     download("https://www.bing.com" + img.getString("urlbase") + "_1920x1080.jpg", tmp);
+                    if (f.exists()) f.delete();
                     fresh = tmp.renameTo(f);
+                    if (!fresh && tmp.exists()) {
+                        try (InputStream in = new java.io.FileInputStream(tmp); OutputStream out = new FileOutputStream(f)) {
+                            byte[] b = new byte[8192];
+                            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+                            fresh = true;
+                        } catch (Exception ignored) { }
+                        tmp.delete();
+                    }
                     if (fresh) prefs.edit().putString("day", day).putString("caption", img.optString("copyright", null)).apply();
                 }
                 ok = true;

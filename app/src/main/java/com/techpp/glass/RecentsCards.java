@@ -490,4 +490,20 @@ final class RecentsCards extends FrameLayout {
     /** The focused app, or null with none. */
     Entry focused() { return entries.isEmpty() ? null : entries.get(at); }
 
+    /** Releases ambient and card bitmaps and cancels animators immediately on dismiss. */
+    void close() {
+        backNew.animate().cancel();
+        backOld.animate().cancel();
+        row.animate().cancel();
+        backNew.setImageDrawable(null);
+        backOld.setImageDrawable(null);
+        for (Bitmap b : ambient) {
+            if (b != null && !b.isRecycled()) b.recycle();
+        }
+        ambient.clear();
+        for (ImageView iv : pictures) {
+            iv.setImageDrawable(null);
+        }
+    }
+
 }

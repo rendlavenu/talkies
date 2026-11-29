@@ -183,7 +183,17 @@ final class SelfUpdate {
             if (total != size || digest.startsWith("sha256:") && !digest.substring(7).equalsIgnoreCase(hex(sha.digest()))) {
                 throw new IOException("the download doesn't match GitHub's size or SHA-256");
             }
-            if (!part.renameTo(to)) throw new IOException("couldn't save the update");
+            if (to.exists()) to.delete();
+            if (!part.renameTo(to)) {
+                try (InputStream in = new FileInputStream(part); OutputStream out = new FileOutputStream(to)) {
+                    byte[] buffer = new byte[16384];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                } catch (Exception e) {
+                    throw new IOException("couldn't save the update: " + e);
+                }
+                part.delete();
+            }
             return to;
         } catch (Exception e) {
             part.delete();

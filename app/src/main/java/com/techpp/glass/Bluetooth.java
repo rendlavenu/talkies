@@ -65,12 +65,28 @@ final class Bluetooth {
         if (!asked) done.accept(null);
     }
 
+    /** Closes the proxy connection to Bluetooth service when no longer needed. */
+    static void closeProxy(Context c) {
+        if (a2dp != null) {
+            BluetoothAdapter a = adapter(c);
+            if (a != null) {
+                try { a.closeProfileProxy(BluetoothProfile.A2DP, a2dp); } catch (Exception ignored) { }
+            }
+            a2dp = null;
+        }
+    }
+
     /** Paired devices that can play sound, by name (the remote and game controllers are left out). */
     static List<BluetoothDevice> speakers(Context c) {
         List<BluetoothDevice> out = new ArrayList<>();
         BluetoothAdapter a = adapter(c);
         try {
-            if (a != null) for (BluetoothDevice d : a.getBondedDevices()) if (isAudio(d.getBluetoothClass())) out.add(d);
+            if (a != null) {
+                java.util.Set<BluetoothDevice> bonded = a.getBondedDevices();
+                if (bonded != null) {
+                    for (BluetoothDevice d : bonded) if (isAudio(d.getBluetoothClass())) out.add(d);
+                }
+            }
             out.sort((x, y) -> name(x).compareToIgnoreCase(name(y)));
         } catch (SecurityException e) {
             Log.w(TAG, "Not allowed to list paired devices: " + e);

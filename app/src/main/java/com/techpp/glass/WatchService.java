@@ -145,6 +145,12 @@ public class WatchService extends NotificationListenerService {
     }
 
     @Override
+    public void onDestroy() {
+        onListenerDisconnected();
+        super.onDestroy();
+    }
+
+    @Override
     public void onListenerDisconnected() {
         main.removeCallbacks(retryAttach);
         if (sessions != null) {
@@ -156,6 +162,17 @@ public class WatchService extends NotificationListenerService {
 
     private void onSessions(List<MediaController> list) {
         if (list == null) return;
+        // Purge controllers whose sessions were destroyed or are no longer active
+        for (Watch w : watching.values().toArray(new Watch[0])) {
+            boolean active = false;
+            for (MediaController c : list) {
+                if (c.getSessionToken().equals(w.c.getSessionToken())) {
+                    active = true;
+                    break;
+                }
+            }
+            if (!active) stop(w);
+        }
         for (MediaController c : list) {
             if (!watched(c.getPackageName())) continue;
             boolean known = false;

@@ -305,14 +305,22 @@ final class PhonePage {
         while (matched < 4 && (b = in.read()) >= 0) {
             if (head.size() >= MAX_HEAD || System.nanoTime() > deadline) return null;
             head.write(b);
-            matched = (b == '\r' && (matched == 0 || matched == 2)) || (b == '\n' && (matched == 1 || matched == 3)) ? matched + 1
-                    : b == '\r' ? 1 : 0;
+            if (b == '\r') {
+                if (matched == 0 || matched == 2) matched++;
+                else matched = 1;
+            } else if (b == '\n') {
+                if (matched == 1 || matched == 3) matched++;
+                else if (matched == 2) matched = 4;
+                else matched = 2;
+            } else {
+                matched = 0;
+            }
         }
         return matched == 4 ? head.toString(StandardCharsets.ISO_8859_1.name()) : null;
     }
 
     private static int contentLength(String head) {
-        for (String h : head.split("\r\n")) {
+        for (String h : head.split("\r?\n")) {
             int colon = h.indexOf(':');
             if (colon > 0 && h.substring(0, colon).trim().equalsIgnoreCase("Content-Length")) {
                 try {

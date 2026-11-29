@@ -152,7 +152,9 @@ final class Channels {
 
     /** The shown channels with their items and artwork (Watch Next items are passed in). Blocking. */
     static List<Channel> loadShown(Context c, List<Trending.Pick> watchNext) {
-        File dir = new File(c.getExternalFilesDir(null), "channels");
+        File ext = c.getExternalFilesDir(null);
+        File dir = new File(ext != null ? ext : c.getFilesDir(), "channels");
+        if (!dir.isDirectory()) dir.mkdirs();
         Set<String> keep = new HashSet<>();
         List<Channel> out = new ArrayList<>();
         for (Channel ch : list(c, watchNext.size())) {

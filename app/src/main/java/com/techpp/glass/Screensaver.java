@@ -147,7 +147,41 @@ public class Screensaver extends DreamService {
         block.removeCallbacks(second);
         block.removeCallbacks(ripple);
         root.removeCallbacks(nextPicture);
+        if (art != null) {
+            for (ImageView v : art) if (v != null) v.animate().cancel();
+        }
+        if (board != null) board.animate().cancel();
+        if (block != null) block.animate().cancel();
+        if (root != null) root.animate().cancel();
+        if (wx != null) {
+            wx.close();
+            wx = null;
+        }
         super.onDreamingStopped();
+    }
+
+    @Override
+    public void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (art != null) {
+            for (ImageView v : art) {
+                if (v != null) {
+                    v.animate().cancel();
+                    v.setImageDrawable(null);
+                }
+            }
+        }
+        if (board != null) board.animate().cancel();
+        if (block != null) block.animate().cancel();
+        if (root != null) root.animate().cancel();
+        if (still != null && !still.isRecycled()) {
+            still.recycle();
+            still = null;
+        }
+        if (wx != null) {
+            wx.close();
+            wx = null;
+        }
     }
 
     private TextView text(Typeface font, int sp, int weight, int color) {

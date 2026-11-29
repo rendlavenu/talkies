@@ -5809,6 +5809,7 @@ public class HomeActivity extends Activity {
 
     private void closeRecents() {
         if (recents == null) return;
+        recents.close();
         if (recents.getParent() != null) ((ViewGroup) recents.getParent()).removeView(recents);
         recents = null;
     }
@@ -6372,6 +6373,8 @@ public class HomeActivity extends Activity {
         if (cricket != null) cricket.close();
         if (football != null) football.close();
         if (trending != null) trending.close();
+        Bluetooth.closeProxy(this);
+        Pictures.clear();
         try { background.shutdownNow(); } catch (Exception ignored) { }
         super.onDestroy();
     }
