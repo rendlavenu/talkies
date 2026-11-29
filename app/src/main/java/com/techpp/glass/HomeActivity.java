@@ -339,6 +339,7 @@ public class HomeActivity extends Activity {
         weatherLine = weather.cached();
         day = isDayNow();
         theme = Theme.of(day);
+        RemoteKeys.initSonyDefaults(this);
 
         loadApps();
         loadPicks();
@@ -2438,9 +2439,39 @@ public class HomeActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if ((k == KeyEvent.KEYCODE_ALL_APPS || k == 178 || k == 206) && e.getAction() == KeyEvent.ACTION_UP) {
-            focusGrid(0);
+            Log.i(TAG, "ALL_APPS key pressed, focusing grid");
+            if (allTile != null && zone != Z_ALL && zone != Z_GRID) {
+                focusAllTile();
+            } else {
+                focusGrid(0);
+            }
             return true;
         }
+
+        // Custom and Sony remote color keys handled directly inside Talkies
+        if (k != KeyEvent.KEYCODE_HOME) {
+            int id = RemoteKeys.fromGamepad(e) ? 0 : RemoteKeys.id(e);
+            String action = id != 0 ? RemoteKeys.action(this, id) : null;
+            if (action != null) {
+                if (e.getAction() == KeyEvent.ACTION_UP && !RemoteKeys.burst(e, id)) {
+                    if (RemoteKeys.RECENTS.equals(action)) openRecents();
+                    else if (RemoteKeys.ALL_APPS.equals(action)) focusGrid(0);
+                    else if (RemoteKeys.INPUTS.equals(action)) openInputs();
+                    else if (RemoteKeys.CONTROL.equals(action)) openControlCenter();
+                    else if (RemoteKeys.TALKIES_SETTINGS.equals(action)) openSettingsMenu();
+                    else if (action.startsWith(RemoteKeys.APP)) {
+                        String pkg = action.substring(RemoteKeys.APP.length());
+                        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+                        if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+                        if (i != null) {
+                            try { startActivity(i); } catch (Exception ex) { Log.w(TAG, "Couldn't open app: " + ex); }
+                        }
+                    }
+                }
+                return true;
+            }
+        }
+
         if (contentHeld && e.getAction() == KeyEvent.ACTION_DOWN && k != KeyEvent.KEYCODE_HOME) showContent(false);
         boolean select = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
                 || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A;
@@ -3858,8 +3889,8 @@ public class HomeActivity extends Activity {
 
     private void openRemoteKeys() {
         boolean on = SleepService.watchButtons(this);
-        beginMenu(settingsAt, on ? "Remote keys  ·  On: Home goes straight to Talkies. Some TVs then change volume one step per press"
-                : "Remote keys  ·  Off: holding Volume works on every TV. Home shows Google TV for a moment first");
+        beginMenu(settingsAt, on ? "Remote keys  ·  On: Global remote key remapping active across all apps"
+                : "Remote keys  ·  Off: Native Sony volume hold active. Shortcuts active on Talkies home");
         addRow("Remote keys", on ? "On" : "Off", () -> {
             prefs.edit().putBoolean("remote_keys_on", !on).apply();
             SleepService.applyButtonWatching();
@@ -4267,7 +4298,12 @@ public class HomeActivity extends Activity {
         else if (RemoteKeys.TALKIES_SETTINGS.equals(open)) openSettingsMenu();
         else if (RemoteKeys.BLUETOOTH.equals(open)) { if (!openShortcut("bluetooth")) openBluetooth(); }
         else if (RemoteKeys.RESUME.equals(open)) resumeWatching();
-        else if (RemoteKeys.ALL_APPS.equals(open)) root.post(() -> focusGrid(0));
+        else if (RemoteKeys.ALL_APPS.equals(open)) {
+            root.post(() -> {
+                if (allTile != null && zone != Z_ALL && zone != Z_GRID) focusAllTile();
+                else focusGrid(0);
+            });
+        }
     }
 
     /** The first Continue card, as if you'd pressed OK on it. */

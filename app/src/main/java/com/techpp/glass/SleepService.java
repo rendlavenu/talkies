@@ -98,7 +98,16 @@ public class SleepService extends AccessibilityService {
     private static final java.util.concurrent.ExecutorService slowThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private BroadcastReceiver screenOn;
     private Runnable volumeRepeat;
+    private final Runnable volumeWatchdog = () -> cancelVolumeRepeat();
     private final Handler main = new Handler(Looper.getMainLooper());
+
+    private void cancelVolumeRepeat() {
+        if (volumeRepeat != null) {
+            main.removeCallbacks(volumeRepeat);
+            volumeRepeat = null;
+        }
+        main.removeCallbacks(volumeWatchdog);
+    }
 
     /** Remote keys: the next button pressed is reported here instead of doing anything (null when not learning). */
     interface KeyListener { void onKey(int keyCode); }
@@ -139,8 +148,10 @@ public class SleepService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         running = this;
+        RemoteKeys.initSonyDefaults(this);
         findStockHomes();
         readHomeSetup();
+        updateKeyFilter();
         ServiceRepair.connected(this, SleepService.class);
         if (ScoreCard.pinnedId(this) != null) scoreChanged(null);
         // After a restart the Google TV home screen is up before this service binds: take over once.
@@ -186,30 +197,37 @@ public class SleepService extends AccessibilityService {
         int code = event.getKeyCode();
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
         keyAt = SystemClock.elapsedRealtime();
+        Log.i(TAG, "onKeyEvent: code=" + code + " action=" + event.getAction() + " repeat=" + event.getRepeatCount());
 
         // 1. Continuous volume hold repeat: bypasses Android's InputFilter auto-repeat suppression
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            int dir = code == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
-            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            final int dir = code == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+            final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (event.getRepeatCount() == 0) {
-                    if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
-                    if (volumeRepeat != null) main.removeCallbacks(volumeRepeat);
+                    if (am != null) {
+                        am.adjustSuggestedStreamVolume(dir, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
+                    }
+                    cancelVolumeRepeat();
                     volumeRepeat = new Runnable() {
                         @Override public void run() {
-                            if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
-                            main.postDelayed(this, 50);
+                            if (am != null) {
+                                am.adjustSuggestedStreamVolume(dir, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
+                            }
+                            main.postDelayed(this, 75);
                         }
                     };
-                    main.postDelayed(volumeRepeat, 300);
+                    main.postDelayed(volumeRepeat, 280);
+                    main.postDelayed(volumeWatchdog, 10000);
                 }
             } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (volumeRepeat != null) {
-                    main.removeCallbacks(volumeRepeat);
-                    volumeRepeat = null;
-                }
+                cancelVolumeRepeat();
             }
             return true;
+        }
+
+        if (volumeRepeat != null) {
+            cancelVolumeRepeat();
         }
 
         // 2. Hardware "APPS" key on Sony / Android TV remotes (keycodes 178, 284, 206)
@@ -484,7 +502,7 @@ public class SleepService extends AccessibilityService {
      */
     static boolean watchButtons(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences("home", MODE_PRIVATE);
-        return p.getBoolean("remote_keys_on", true);
+        return p.getBoolean("remote_keys_on", false);
     }
 
     /** After Remote keys changes: the running service starts or stops watching buttons now. */
@@ -600,6 +618,7 @@ public class SleepService extends AccessibilityService {
     @Override public boolean onUnbind(Intent intent) {
         // Unbound while still running: you switched it off, so don't put it back (a force stop never gets here).
         ServiceRepair.disconnected(this, SleepService.class);
+        cancelVolumeRepeat();
         hideWarning();
         if (scoreCard != null) scoreCard.hide();
         if (screenOn != null) {
@@ -646,5 +665,7 @@ public class SleepService extends AccessibilityService {
         }
     }
 
-    @Override public void onInterrupt() { }
+    @Override public void onInterrupt() {
+        cancelVolumeRepeat();
+    }
 }
