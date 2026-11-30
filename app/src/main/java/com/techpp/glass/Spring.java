@@ -11,10 +11,10 @@ final class Spring {
     float value, velocity, target;
     private final float response, damping, eps;
 
-    /** For scales and fractions (settles within 0.0008). */
-    Spring(float response, float damping, float initial) { this(response, damping, initial, 0.0008f); }
+    /** For scales and fractions (settles within 0.002). */
+    Spring(float response, float damping, float initial) { this(response, damping, initial, 0.002f); }
 
-    /** {@code eps}: close enough to stop, in the value's own unit (0.25 for pixels). */
+    /** {@code eps}: close enough to stop, in the value's own unit (0.5 for pixels). */
     Spring(float response, float damping, float initial, float eps) {
         this.response = response;
         this.damping = damping;

@@ -190,7 +190,7 @@ public class HomeActivity extends Activity {
     // the cards when a row or the page moved. Springs keep their speed when a press changes the target.
     private final RectF ringNow = new RectF(), tmp = new RectF();
     private final int[] locA = new int[2], locB = new int[2];
-    private final Spring pageSpring = new Spring(0.26f, 0.92f, 0, 0.25f);
+    private final Spring pageSpring = new Spring(0.26f, 0.92f, 0, 0.5f);
     private float ringRadius;
     private final Map<View, Spring> scaleSprings = new WeakHashMap<>();
     private final android.view.Choreographer.FrameCallback motionCallback = this::doMotion;
@@ -985,7 +985,7 @@ public class HomeActivity extends Activity {
     // ---------------------------------------------------------------- how smooth this TV is (an idea from Home Deck, MIT)
 
     /** Frames timed while moving with the arrows, in Full effects, until there are enough to judge (once per TV). */
-    private static final int SMOOTH_FRAMES = 240;
+    private static final int SMOOTH_FRAMES = 90;
     private final long[] frameGaps = new long[SMOOTH_FRAMES];
     private int frameCount;
     private long lastFrameNs, sampleUntil;
@@ -1011,15 +1011,18 @@ public class HomeActivity extends Activity {
     }
 
     /**
-     * Enough frames: a TV whose typical frame while gliding takes over 25 ms (under 40 a second) is slow, and Auto
+     * Enough frames: a TV whose typical frame while gliding takes over 20 ms (under 50 a second) is slow, and Auto
      * switches it to Lite from then on. Decided once; Talkies settings → Effects can still pick Full.
      */
     private void judgeSmoothness() {
-        if (android.os.SystemClock.uptimeMillis() < 15_000) return; // Allow boot/startup I/O to settle
+        if (android.os.SystemClock.uptimeMillis() < 10_000) {
+            frameCount = 0; // Allow boot/startup I/O to settle before timing
+            return;
+        }
         long[] gaps = frameGaps.clone();
         Arrays.sort(gaps);
         long median = gaps[SMOOTH_FRAMES / 2];
-        boolean slow = median > 33_333_333L; // Sub-30 FPS threshold
+        boolean slow = median > 20_000_000L; // Frame > 20ms implies TV cannot hold 60fps
         prefs.edit().putBoolean("slow_tv", slow).apply();
         Log.i(TAG, "Smoothness: median frame " + median / 100_000 / 10f + " ms" + (slow ? ", slow: Auto is Lite from now" : ""));
         if (slow) {
@@ -1567,7 +1570,7 @@ public class HomeActivity extends Activity {
             chanScrolls.add(hsv);
             chanCards.add(cards);
             final int rr = r;
-            Spring sp = new Spring(0.26f, 0.90f, px(chanCol[rr] * (w + CH_GAP)), 0.25f);
+            Spring sp = new Spring(0.26f, 0.90f, px(chanCol[rr] * (w + CH_GAP)), 0.5f);
             chanSprings.add(sp);
             hsv.post(() -> hsv.scrollTo(Math.round(sp.value), 0));
         }
@@ -2041,6 +2044,7 @@ public class HomeActivity extends Activity {
     private void updateAmbient() {
         if (hasWallpaper) { shownAmbient = null; return; }
         root.removeCallbacks(ambientArt);
+        root.removeCallbacks(ambientGlowAction);
         ambientGen++;
         AppEntry a = null;
         Trending.Pick pick = null;
@@ -2065,8 +2069,21 @@ public class HomeActivity extends Activity {
             return;
         }
         shownAmbient = null;
-        if (a != null) backdrop.setGlow(a.glowColor(pm));
+        if (a != null) {
+            if (lite) {
+                backdrop.setGlow(0);
+            } else {
+                pendingGlowColor = a.glowColor(pm);
+                root.postDelayed(ambientGlowAction, GLOW_WAIT_MS);
+            }
+        } else {
+            backdrop.setGlow(0);
+        }
     }
+
+    private static final long GLOW_WAIT_MS = 140;
+    private int pendingGlowColor;
+    private final Runnable ambientGlowAction = () -> backdrop.setGlow(pendingGlowColor);
 
     private static final long AMBIENT_WAIT_MS = 220;
     /** Bumped whenever focus moves, so a picture decoded for a card you've left is dropped. */
@@ -2245,9 +2262,6 @@ public class HomeActivity extends Activity {
         Spring sp = scaleSprings.get(v);
         if (sp == null) scaleSprings.put(v, sp = new Spring(0.22f, 0.82f, v.getScaleX()));
         sp.target = scale;
-        if (v.getLayerType() != View.LAYER_TYPE_HARDWARE) {
-            v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        }
         startMotion();
     }
 
@@ -2308,9 +2322,6 @@ public class HomeActivity extends Activity {
                 if (m) {
                     moving = true;
                 } else {
-                    if (v.getLayerType() != View.LAYER_TYPE_NONE) {
-                        v.setLayerType(View.LAYER_TYPE_NONE, null);
-                    }
                     if (sp.target == 1f) it.remove();
                 }
             }
@@ -6402,6 +6413,8 @@ public class HomeActivity extends Activity {
         missingArtWaiting = false;
         root.removeCallbacks(rereadRows);
         root.removeCallbacks(rereadSavedPicks);
+        root.removeCallbacks(ambientArt);
+        root.removeCallbacks(ambientGlowAction);
         rowsReadWaiting = false;
         try { unregisterReceiver(timeReceiver); } catch (RuntimeException ignored) { }
         started = false;

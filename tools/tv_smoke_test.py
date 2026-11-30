@@ -223,6 +223,7 @@ class TVSmokeTester:
             # Bring Talkies Home to front and inject realistic navigation
             self.run_adb(f"shell am start -n {HOME_ACTIVITY}")
             time.sleep(0.4)
+            self.run_adb(f"shell dumpsys gfxinfo {PACKAGE} reset")
             for key in [22, 22, 21, 20, 19]:
                 self.run_adb(f"shell input keyevent {key}")
                 time.sleep(0.06)
