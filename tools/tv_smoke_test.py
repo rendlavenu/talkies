@@ -103,6 +103,12 @@ class TVSmokeTester:
         self.record_result("Streamed APK Install", passed, f"{out.splitlines()[-1]} in {elapsed:.1f}s")
         return passed
 
+    def compile_aot_speed(self):
+        self.log("AOT", "Compiling package to native AOT machine code (-m speed)...")
+        code, out = self.run_adb(f"shell cmd package compile -m speed -f {PACKAGE}", timeout=45)
+        passed = code == 0 and "Success" in out
+        self.record_result("AOT Native Speed Compilation", passed, out.strip())
+
     def verify_accessibility_contract(self):
         self.log("A11Y", "Auditing Accessibility Service bindings and key filtering flags...")
         code, out = self.run_adb("shell dumpsys accessibility")
@@ -173,6 +179,8 @@ class TVSmokeTester:
 
         if not self.install_release_apk():
             return 1
+
+        self.compile_aot_speed()
 
         # Allow service lifecycle to settle
         time.sleep(1.0)

@@ -226,7 +226,6 @@ public class SleepService extends AccessibilityService {
         int code = event.getKeyCode();
         boolean up = event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled();
         keyAt = SystemClock.elapsedRealtime();
-        Log.i(TAG, "onKeyEvent: code=" + code + " action=" + event.getAction() + " repeat=" + event.getRepeatCount());
 
         // 1. Continuous volume hold repeat: bypasses Android's InputFilter auto-repeat suppression
         if (getVolumeController().onKeyEvent(event)) {
