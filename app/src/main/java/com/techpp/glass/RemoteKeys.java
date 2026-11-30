@@ -35,7 +35,8 @@ final class RemoteKeys {
     static final String INPUTS = "inputs", HOME = "home", NONE = "none", APP = "app:", RECENTS = "recents", CONTROL = "control",
             SETTINGS = "tv_settings", WIFI = "wifi", TALKIES_SETTINGS = "talkies_settings", SOUND = "sound",
             PREVIOUS = "previous", RESUME = "resume", PLAY_PAUSE = "play_pause", MUTE = "mute", BLUETOOTH = "bluetooth",
-            SCREENSAVER = "screensaver", TURN_OFF = "turn_off", INPUT = AppEntry.INPUT, ALL_APPS = "all_apps";
+            SCREENSAVER = "screensaver", TURN_OFF = "turn_off", INPUT = AppEntry.INPUT, ALL_APPS = "all_apps",
+            VOICE_SEARCH = "voice_search";
     static final String EXTRA_OPEN = "com.techpp.glass.OPEN";
 
     private RemoteKeys() { }
@@ -101,6 +102,7 @@ final class RemoteKeys {
                 case KeyEvent.KEYCODE_PROG_BLUE: return "Blue button";
                 case 178: return "Apps button";
                 case KeyEvent.KEYCODE_ALL_APPS: return "All apps button";
+                case KeyEvent.KEYCODE_VOICE_ASSIST: case KeyEvent.KEYCODE_ASSIST: case KeyEvent.KEYCODE_SEARCH: return "Mic button";
             }
         }
         if (TCL) {
@@ -151,6 +153,9 @@ final class RemoteKeys {
                 case KeyEvent.KEYCODE_BUTTON_4: return "Mi button";
                 case KeyEvent.KEYCODE_BUTTON_5: return "PatchWall button";
             }
+        }
+        if (code == KeyEvent.KEYCODE_VOICE_ASSIST || code == KeyEvent.KEYCODE_ASSIST || code == KeyEvent.KEYCODE_SEARCH) {
+            return "Mic button";
         }
         return null;
     }
@@ -271,6 +276,7 @@ final class RemoteKeys {
         if (action.equals(TURN_OFF)) return "Turn off";
         if (action.startsWith(INPUT)) return prefs(c).getString("name:" + action, "An input");
         if (action.equals(WIFI)) return "Wi-Fi";
+        if (action.equals(VOICE_SEARCH)) return "Voice search";
         if (action.equals(HOME)) return "Talkies";
         if (action.equals(ALL_APPS)) return "All apps";
         if (action.equals(NONE)) return "Nothing";
@@ -311,6 +317,8 @@ final class RemoteKeys {
                     || action.equals(RESUME) || action.equals(BLUETOOTH) || action.equals(ALL_APPS)) {
                 s.startActivity(new Intent(Intent.ACTION_MAIN).setClass(s, HomeActivity.class).putExtra(EXTRA_OPEN, action)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+            } else if (action.equals(VOICE_SEARCH)) {
+                openVoiceSearch(s);
             } else if (action.startsWith(APP)) {
                 PackageManager pm = s.getPackageManager();
                 String pkg = action.substring(APP.length());
@@ -335,6 +343,27 @@ final class RemoteKeys {
         Intent i = new Intent(android.provider.Settings.ACTION_SETTINGS);
         if (pm.resolveActivity(i, 0) != null) return i;
         return new Intent(Intent.ACTION_MAIN).setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings");
+    }
+
+    /** Starts voice search / Google Assistant using standard system intents. */
+    static boolean openVoiceSearch(Context c) {
+        Intent[] intents = new Intent[] {
+                new Intent("android.search.action.GLOBAL_SEARCH"),
+                new Intent(Intent.ACTION_ASSIST),
+                new Intent("android.speech.action.WEB_SEARCH"),
+                new Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH),
+                new Intent(Intent.ACTION_VOICE_COMMAND),
+                new Intent("android.intent.action.VOICE_ASSIST")
+        };
+        for (Intent intent : intents) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                c.startActivity(intent);
+                return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
     }
 
     /** The app before this one, from those opened through Talkies, so pressing again flips between the two. */

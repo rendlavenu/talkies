@@ -62,6 +62,17 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="tvinput" />
         </intent>
+        <!-- Voice search & Assistant (Katniss) -->
+        <package android:name="com.google.android.katniss" />
+        <intent>
+            <action android:name="android.search.action.GLOBAL_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.WEB_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.ASSIST" />
+        </intent>
     </queries>
 
     <application

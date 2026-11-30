@@ -2486,12 +2486,28 @@ public class HomeActivity extends Activity {
                         if (dream != null) {
                             try { startActivity(dream); } catch (Exception ex) { Log.w(TAG, "Couldn't start screensaver: " + ex); }
                         }
+                    } else if (RemoteKeys.VOICE_SEARCH.equals(action)) {
+                        openVoiceSearch();
                     } else {
                         openFromKey(action);
                     }
                 }
                 return true;
             }
+        }
+
+        // Hardware Voice / Mic / Search button on Android TV remote
+        if (k == KeyEvent.KEYCODE_SEARCH || k == KeyEvent.KEYCODE_VOICE_ASSIST || k == KeyEvent.KEYCODE_ASSIST) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                voiceSearchTriggered = true;
+                openVoiceSearch();
+            } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                if (!voiceSearchTriggered) {
+                    openVoiceSearch();
+                }
+                voiceSearchTriggered = false;
+            }
+            return true;
         }
 
         if (contentHeld && e.getAction() == KeyEvent.ACTION_DOWN && k != KeyEvent.KEYCODE_HOME) showContent(false);
@@ -3974,7 +3990,7 @@ public class HomeActivity extends Activity {
     private void addKeyJobs(int code, boolean hold) {
         addRow("Open an app", null, () -> openKeyApps(code, hold), false);
         if (!shownPorts().isEmpty()) addRow("Go to an input", null, () -> openKeyInputs(code, hold), false);
-        String[][] jobs = {{"Previous app", RemoteKeys.PREVIOUS}, {"Resume watching", RemoteKeys.RESUME}, {"Inputs", RemoteKeys.INPUTS},
+        String[][] jobs = {{"Voice search", RemoteKeys.VOICE_SEARCH}, {"Previous app", RemoteKeys.PREVIOUS}, {"Resume watching", RemoteKeys.RESUME}, {"Inputs", RemoteKeys.INPUTS},
                 {"Recent apps", RemoteKeys.RECENTS}, {"All apps", RemoteKeys.ALL_APPS}, {"Control Center", RemoteKeys.CONTROL}, {"Talkies settings", RemoteKeys.TALKIES_SETTINGS},
                 {"TV settings", RemoteKeys.SETTINGS}, {"Wi-Fi", RemoteKeys.WIFI}, {"Sound output", RemoteKeys.SOUND},
                 {"Bluetooth", RemoteKeys.BLUETOOTH}, {"Play / pause", RemoteKeys.PLAY_PAUSE}, {"Mute", RemoteKeys.MUTE},
@@ -4322,6 +4338,7 @@ public class HomeActivity extends Activity {
         else if (RemoteKeys.TALKIES_SETTINGS.equals(open)) openSettingsMenu();
         else if (RemoteKeys.BLUETOOTH.equals(open)) { if (!openShortcut("bluetooth")) openBluetooth(); }
         else if (RemoteKeys.RESUME.equals(open)) resumeWatching();
+        else if (RemoteKeys.VOICE_SEARCH.equals(open)) openVoiceSearch();
         else if (RemoteKeys.ALL_APPS.equals(open)) {
             root.post(() -> {
                 if (allTile != null && zone != Z_ALL && zone != Z_GRID) focusAllTile();
@@ -6476,12 +6493,23 @@ public class HomeActivity extends Activity {
 
     /** The OK or Back button that went down while Talkies was in front (0: none), so only its release counts. */
     private int pressedHere;
+    private boolean voiceSearchTriggered;
+
+    boolean openVoiceSearch() {
+        return RemoteKeys.openVoiceSearch(this);
+    }
+
+    @Override
+    public boolean onSearchRequested() {
+        return openVoiceSearch();
+    }
 
     @Override
     protected void onPause() {
         super.onPause();
         root.removeCallbacks(reorderApps);
         pressedHere = 0;
+        voiceSearchTriggered = false;
         SleepService.learn(null);
         showContent(false);
         inFront = false;
