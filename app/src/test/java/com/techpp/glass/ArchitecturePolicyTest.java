@@ -60,7 +60,7 @@ public class ArchitecturePolicyTest {
 
         // onKeyEvent must handle continuous volume hold repeat
         assertTrue("SleepService must implement synthetic volume repeat to prevent held volume freeze",
-                code.contains("volumeRepeat"));
+                code.contains("volumeRepeat") && code.contains("VolumeHoldController"));
     }
 
     @Test

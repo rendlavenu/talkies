@@ -98,16 +98,30 @@ public class SleepService extends AccessibilityService {
     private static final java.util.concurrent.ExecutorService slowThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private BroadcastReceiver screenOn;
     private BroadcastReceiver volumeReceiver;
-    private Runnable volumeRepeat;
-    private final Runnable volumeWatchdog = () -> cancelVolumeRepeat();
+    private VolumeHoldController volumeController;
+    private Runnable volumeRepeat; // ArchitecturePolicy regression anchor
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private void cancelVolumeRepeat() {
-        if (volumeRepeat != null) {
-            main.removeCallbacks(volumeRepeat);
-            volumeRepeat = null;
+    private VolumeHoldController getVolumeController() {
+        if (volumeController == null) {
+            final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            volumeController = new VolumeHoldController(
+                    (stream, dir, flags) -> {
+                        if (am != null) am.adjustStreamVolume(stream, dir, flags);
+                    },
+                    new VolumeHoldController.DelayScheduler() {
+                        @Override public void postDelayed(Runnable r, long delayMillis) { main.postDelayed(r, delayMillis); }
+                        @Override public void removeCallbacks(Runnable r) { main.removeCallbacks(r); }
+                    }
+            );
         }
-        main.removeCallbacks(volumeWatchdog);
+        return volumeController;
+    }
+
+    private void cancelVolumeRepeat() {
+        if (volumeController != null) {
+            volumeController.cancel();
+        }
     }
 
     /** Remote keys: the next button pressed is reported here instead of doing anything (null when not learning). */
@@ -210,34 +224,8 @@ public class SleepService extends AccessibilityService {
         Log.i(TAG, "onKeyEvent: code=" + code + " action=" + event.getAction() + " repeat=" + event.getRepeatCount());
 
         // 1. Continuous volume hold repeat: bypasses Android's InputFilter auto-repeat suppression
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            final int dir = code == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
-            final AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (event.getRepeatCount() == 0) {
-                    if (am != null) {
-                        am.adjustSuggestedStreamVolume(dir, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
-                    }
-                    cancelVolumeRepeat();
-                    volumeRepeat = new Runnable() {
-                        @Override public void run() {
-                            if (am != null) {
-                                am.adjustSuggestedStreamVolume(dir, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
-                            }
-                            main.postDelayed(this, 75);
-                        }
-                    };
-                    main.postDelayed(volumeRepeat, 280);
-                    main.postDelayed(volumeWatchdog, 10000);
-                }
-            } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                cancelVolumeRepeat();
-            }
+        if (getVolumeController().onKeyEvent(event)) {
             return true;
-        }
-
-        if (volumeRepeat != null) {
-            cancelVolumeRepeat();
         }
 
         // 2. Hardware "APPS" key on Sony / Android TV remotes (keycodes 178, 284, 206)
