@@ -42,6 +42,9 @@ final class HomeState {
     /** The Home screen, while it exists, for Recent apps to open on. */
     static void recentsHere(Runnable r) { recentsHere = r; }
 
+    interface Clock { long elapsedRealtime(); }
+    static Clock clock = SystemClock::elapsedRealtime;
+
     static void askRecents() {
         if (inFront && recentsHere != null) {
             // Runs inside the accessibility service's key handling: a slip here mustn't take the service down.
@@ -50,12 +53,12 @@ final class HomeState {
             } catch (RuntimeException e) {
                 android.util.Log.w("GlassHome", "Recent apps didn't open", e);
             }
-        } else recentsAskedAt = SystemClock.elapsedRealtime();
+        } else recentsAskedAt = clock.elapsedRealtime();
     }
 
     /** Was Recent apps asked for and not shown yet? Answers once. */
     static boolean takeRecentsAsked() {
-        boolean asked = recentsAskedAt != 0 && SystemClock.elapsedRealtime() - recentsAskedAt < RECENTS_WAIT_MS;
+        boolean asked = recentsAskedAt != 0 && clock.elapsedRealtime() - recentsAskedAt < RECENTS_WAIT_MS;
         recentsAskedAt = 0;
         return asked;
     }

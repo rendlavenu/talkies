@@ -46,4 +46,12 @@ android {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.11.0'
+}
+
+tasks.register('smokeTest', Exec) {
+    description = 'Executes the live automated smoke and regression test against Sony BRAVIA Android TV'
+    group = 'verification'
+    workingDir project.rootDir
+    commandLine 'python3', 'tools/tv_smoke_test.py'
 }
