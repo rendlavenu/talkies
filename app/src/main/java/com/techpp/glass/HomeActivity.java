@@ -4150,6 +4150,13 @@ public class HomeActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (req == REQ_AUDIO_PERM) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                startVoiceSearch();
+            } else {
+                askSearchQuery();
+            }
+        }
         if (req == REQ_BLUETOOTH && Bluetooth.allowed(this)) openBluetooth();
         // The Wi-Fi name and Watch Next are read as Talkies starts: start again with them.
         if (req == REQ_SETUP && !permissionsMissing()) recreate();
@@ -6455,6 +6462,7 @@ public class HomeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopVoiceSearch();
         try { unregisterReceiver(packageReceiver); } catch (RuntimeException ignored) { }
         if (weather != null) weather.close();
         if (cricket != null) cricket.close();
@@ -6553,38 +6561,150 @@ public class HomeActivity extends Activity {
         }
     }
 
+    private static final int REQ_AUDIO_PERM = 2002;
+    private android.speech.SpeechRecognizer speechRecognizer;
+    private android.app.AlertDialog voiceDialog;
+
     boolean openVoiceSearch() {
-        Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search movies & shows...");
-        if (isVoicePackageAvailable("com.google.android.katniss")) {
-            intent.setPackage("com.google.android.katniss");
-        } else if (isVoicePackageAvailable("com.google.android.tts")) {
-            intent.setPackage("com.google.android.tts");
-        }
-        try {
-            startActivityForResult(intent, REQ_VOICE_SEARCH);
-            return true;
-        } catch (Exception e) {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
             askSearchQuery();
-            return false;
+            return true;
         }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_AUDIO_PERM);
+            return true;
+        }
+        startVoiceSearch();
+        return true;
     }
 
     private void promptSearch() {
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Search Movies & Shows")
-                .setItems(new CharSequence[]{"🎤  Speak (Voice Search)", "⌨️  Type Title"}, (dialog, which) -> {
-                    if (which == 0) openVoiceSearch();
-                    else askSearchQuery();
+        openVoiceSearch();
+    }
+
+    private void startVoiceSearch() {
+        stopVoiceSearch();
+        try {
+            speechRecognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        } catch (Exception e) {
+            Log.w(TAG, "createSpeechRecognizer failed: " + e);
+            askSearchQuery();
+            return;
+        }
+
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("🎤 Listening...")
+                .setMessage("Speak movie or show title into remote mic...\nOr select \"Type\" to enter text.")
+                .setNegativeButton("Type instead", (d, w) -> {
+                    stopVoiceSearch();
+                    askSearchQuery();
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setOnDismissListener(d -> stopVoiceSearch());
+        voiceDialog = b.show();
+
+        Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+
+        speechRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) {
+                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("🎤 Listening... Speak now!");
+            }
+            @Override public void onBeginningOfSpeech() {
+                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("🎙️ Recording your voice...");
+            }
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {
+                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("⚡ Processing speech...");
+            }
+            @Override public void onError(int error) {
+                Log.w(TAG, "SpeechRecognizer onError: " + error);
+                if (voiceDialog != null) {
+                    try { voiceDialog.dismiss(); } catch (Exception ignored) {}
+                    voiceDialog = null;
+                }
+                stopVoiceSearch();
+                // Gracefully fall back to on-screen keyboard text input dialog
+                askSearchQuery();
+            }
+            @Override public void onResults(Bundle results) {
+                if (voiceDialog != null) {
+                    try { voiceDialog.dismiss(); } catch (Exception ignored) {}
+                    voiceDialog = null;
+                }
+                stopVoiceSearch();
+                ArrayList<String> matches = results != null ? results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                if (matches != null && !matches.isEmpty() && !matches.get(0).trim().isEmpty()) {
+                    performSearch(matches.get(0).trim());
+                } else {
+                    askSearchQuery();
+                }
+            }
+            @Override public void onPartialResults(Bundle partialResults) {
+                ArrayList<String> matches = partialResults != null ? partialResults.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                if (matches != null && !matches.isEmpty() && voiceDialog != null && voiceDialog.isShowing()) {
+                    voiceDialog.setMessage("Recognizing: \"" + matches.get(0) + "\"...");
+                }
+            }
+            @Override public void onEvent(int eventType, Bundle params) {}
+        });
+
+        try {
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "startListening failed: " + e);
+            if (voiceDialog != null) {
+                try { voiceDialog.dismiss(); } catch (Exception ignored) {}
+                voiceDialog = null;
+            }
+            stopVoiceSearch();
+            askSearchQuery();
+        }
+    }
+
+    private void stopVoiceSearch() {
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.stopListening();
+                speechRecognizer.cancel();
+                speechRecognizer.destroy();
+            } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
     }
 
     private void askSearchQuery() {
-        askText("Search Movies & Shows", "Enter title or query to search TMDB & streaming apps:",
-                lastSearchQuery, false, false, this::performSearch);
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setSingleLine(true);
+        field.setHint("e.g. Desamuduru, RRR, Action, Telugu songs");
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        if (lastSearchQuery != null) {
+            field.setText(lastSearchQuery);
+            field.setSelection(lastSearchQuery.length());
+        }
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(px(20), px(4), px(20), 0);
+        box.addView(field);
+        android.app.AlertDialog[] dialogHolder = new android.app.AlertDialog[1];
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Search Movies & Shows")
+                .setMessage("Enter title or query to search TMDB & streaming apps:")
+                .setView(box)
+                .setPositiveButton("Search", (d, w) -> performSearch(field.getText().toString().trim()))
+                .setNegativeButton("Cancel", null);
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            performSearch(field.getText().toString().trim());
+            return true;
+        });
+        dialogHolder[0] = b.create();
+        if (dialogHolder[0].getWindow() != null) {
+            dialogHolder[0].getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+        dialogHolder[0].show();
+        field.requestFocus();
     }
 
     private void performSearch(String query) {

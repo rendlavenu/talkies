@@ -243,6 +243,17 @@ public class SleepService extends AccessibilityService {
             return true;
         }
 
+        // 3. Hardware Voice / Mic / Search button on Sony / Android TV remotes
+        if (code == KeyEvent.KEYCODE_SEARCH || code == KeyEvent.KEYCODE_VOICE_ASSIST || code == KeyEvent.KEYCODE_ASSIST) {
+            if (up) {
+                Intent voiceIntent = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
+                        .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.VOICE_SEARCH)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(voiceIntent);
+            }
+            return true;
+        }
+
         if (code == KeyEvent.KEYCODE_HOME) {
             // You chose a launcher you installed yourself (Projectivy…) as the home app: Home is its, not ours.
             if (otherHome) return false;
@@ -494,6 +505,8 @@ public class SleepService extends AccessibilityService {
         java.util.Set<String> watched = new java.util.HashSet<>(stockPackages);
         watched.add(Cricket.HOTSTAR);
         watched.add(ASSISTANT);
+        watched.add("com.sony.dtv.assistantadapter");
+        watched.add("com.sony.dtv.voicesearch");
         android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
         if (info != null) {
             info.packageNames = watched.toArray(new String[0]);
@@ -677,8 +690,15 @@ public class SleepService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         CharSequence pkg = event.getPackageName();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
-            if (ASSISTANT.contentEquals(pkg)) {
-                assistantAt = SystemClock.elapsedRealtime();
+            if (ASSISTANT.contentEquals(pkg) || "com.sony.dtv.assistantadapter".contentEquals(pkg)) {
+                // Open-source Projectivy / Button Mapper pattern:
+                // Dismiss the broken Google Assistant / Katniss overlay immediately and trigger Talkies search
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                Intent voiceIntent = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
+                        .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.VOICE_SEARCH)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(voiceIntent);
+                return;
             } else if (stockPackages.contains(pkg.toString()) && event.getClassName() != null
                     && (stockHomes.contains(pkg + "/" + event.getClassName())
                         || event.getClassName().toString().endsWith("ProfileChooserActivity"))) {
