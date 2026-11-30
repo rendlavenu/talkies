@@ -72,10 +72,10 @@ final class RemoteKeys {
 
     private static final String MODEL = android.os.Build.MODEL;
     private static final boolean SONY = is("Sony"), TCL = is("TCL"), HISENSE = is("Hisense"),
-            XIAOMI = is("Xiaomi"), XIAOMI_AFKR0 = XIAOMI && MODEL.equals("MiTV-AFKR0"),
-            XIAOMI_M = XIAOMI && MODEL.startsWith("MiTV-M"),
-            GOOGLE_STREAMER = is("Google") && MODEL.equals("Google TV Streamer"),
-            PHILIPS_GTV = (is("Philips") || is("TPV") || MODEL.startsWith("Philips")) && android.os.Build.VERSION.SDK_INT >= 33;
+            XIAOMI = is("Xiaomi"), XIAOMI_AFKR0 = XIAOMI && "MiTV-AFKR0".equals(MODEL),
+            XIAOMI_M = XIAOMI && MODEL != null && MODEL.startsWith("MiTV-M"),
+            GOOGLE_STREAMER = is("Google") && "Google TV Streamer".equals(MODEL),
+            PHILIPS_GTV = (is("Philips") || is("TPV") || (MODEL != null && MODEL.startsWith("Philips"))) && android.os.Build.VERSION.SDK_INT >= 33;
 
     /** Sony's app buttons: BUTTON_9 for five of them, BUTTON_4, _8, _2 and _15 on some remotes, VIDEO_APP_1 to _8 on others. */
     private static boolean sonyShared(int code) {
@@ -249,7 +249,7 @@ final class RemoteKeys {
         if (known != null) return known;
         if (code < 0) return "Button 0x" + Integer.toHexString(-code);
         String s = KeyEvent.keyCodeToString(code);
-        if (!s.startsWith("KEYCODE_")) return "Key " + code;
+        if (s == null || !s.startsWith("KEYCODE_")) return "Key " + code;
         StringBuilder b = new StringBuilder();
         for (String w : s.substring(8).toLowerCase(Locale.ROOT).split("_")) {
             if (w.isEmpty()) continue;
