@@ -3869,7 +3869,7 @@ public class HomeActivity extends Activity {
                 .show();
     }
 
-    private static final String REPORT_URL = "https://github.com/rajupp/talkies/issues/new?template=bug_report.yml";
+    private static final String REPORT_URL = "https://github.com/rendlavenu/talkies/issues/new?template=bug_report.yml";
 
     /**
      * About → Report a problem: a QR code for a new GitHub bug report with this TV's details already filled in (its
@@ -5696,7 +5696,7 @@ public class HomeActivity extends Activity {
         };
         addRow("What's new", null, this::openWhatsNew, false);
         addRow("Made by", "Raju  ·  TechPP (techpp.com)", () -> { }, true);
-        addRow("Source code", "github.com/rajupp/talkies", () -> { }, true);
+        addRow("Source code", "github.com/rendlavenu/talkies", () -> { }, true);
         addRow("Support Talkies", "buymeacoffee.com/rajupp", this::showSupport, true);
         addRow("Report a problem", "QR code", this::showReport, true);
         // TMDB's terms ask for its logo with the credit: smaller than anything identifying Talkies.

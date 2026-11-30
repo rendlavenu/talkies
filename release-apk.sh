@@ -21,4 +21,4 @@ GOT="$("$SIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 d
 cp "$APK" "$HERE/build/talkies.apk" 2>/dev/null || { mkdir -p build; cp "$APK" build/talkies.apk; }
 echo "== Attaching talkies.apk ($(wc -c < build/talkies.apk | tr -d ' ') bytes) to v$VERSION"
 gh release upload "v$VERSION" build/talkies.apk --clobber
-echo "Done: https://github.com/rajupp/talkies/releases/tag/v$VERSION"
+echo "Done: https://github.com/rendlavenu/talkies/releases/tag/v$VERSION"

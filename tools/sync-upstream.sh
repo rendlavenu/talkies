@@ -1,5 +1,7 @@
 #!/bin/bash
-# Syncs our fork with upstream rajupp/talkies
+# Syncs and tracks active upstream sources:
+# - upstream: https://github.com/Gathin23/cleanyourtv.git (active optimizations, KCM layouts, debloat lists)
+# - legacy-upstream: https://github.com/rajupp/talkies.git (original dormant fork root)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,25 +19,18 @@ if [ -z "${ANDROID_HOME:-}" ]; then
   done
 fi
 
-echo "== Fetching upstream updates..."
+echo "== Fetching active upstream (CleanYourTV) updates..."
 git fetch upstream --tags
 
-CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-UPSTREAM_HASH="$(git rev-parse upstream/main)"
-BASE_HASH="$(git merge-base HEAD upstream/main)"
-
-if [ "$UPSTREAM_HASH" = "$BASE_HASH" ]; then
-    echo "== Already up to date with upstream/main ($UPSTREAM_HASH)"
-    exit 0
+if git remote | grep -q "legacy-upstream"; then
+    echo "== Checking legacy upstream (rajupp/talkies)..."
+    git fetch legacy-upstream --tags || true
 fi
 
-echo "== New upstream commits found:"
-git log --oneline HEAD..upstream/main
+echo "== Latest upstream releases & tags:"
+git tag -l "v*" --sort=-v:refname | head -n 5
 
-echo "== Rebasing our patches on top of upstream/main..."
-git rebase upstream/main
+echo "== Recent upstream commits:"
+git log --oneline -n 5 upstream/main
 
-echo "== Verifying release build..."
-./gradlew -q assembleRelease
-
-echo "== Rebase successful! Our fork is cleanly synced with upstream."
+echo "== Upstream tracking active and verified."

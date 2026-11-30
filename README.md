@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rajupp/talkies/releases/latest"><b>Latest release</b></a> (about 220 KB) · free and open source (MIT) · made by Raju · <a href="https://techpp.com">TechPP</a>
+  <a href="https://github.com/rendlavenu/talkies/releases/latest"><b>Latest release</b></a> (about 220 KB) · free and open source (MIT) · made by Raju · <a href="https://techpp.com">TechPP</a>
 </p>
 
 ## What you get
@@ -94,12 +94,12 @@ Pick the way that suits you:
 
 1. On the TV, install **Downloader** (by AFTVnews) from the Play Store.
 2. Open it and type the code **`5153858`** in its home screen. It always gets the latest version. (Or type the
-   full address: `github.com/rajupp/talkies/releases/latest/download/talkies.apk`.) Downloader first shows a page
+   full address: `github.com/rendlavenu/talkies/releases/latest/download/talkies.apk`.) Downloader first shows a page
    naming the GitHub link it's about to load: choose to continue.
 3. When Android asks, allow Downloader to install apps (*Install unknown apps*), then choose **Install**.
 4. Open **Talkies** from your apps and go on to [First-time setup](#first-time-setup).
 
-A USB drive works too: copy `talkies.apk` from the [latest release](https://github.com/rajupp/talkies/releases/latest)
+A USB drive works too: copy `talkies.apk` from the [latest release](https://github.com/rendlavenu/talkies/releases/latest)
 onto it and open it with a file manager on the TV.
 
 ### With a computer
@@ -109,7 +109,7 @@ onto it and open it with a file manager on the TV.
    IP address (Settings → Network & Internet → your Wi-Fi), like `192.168.1.20`.
 2. **On the computer**, install `adb` (Mac: `brew install --cask android-platform-tools`; Windows and Linux:
    Google's [platform tools](https://developer.android.com/tools/releases/platform-tools)), download `talkies.apk`
-   from the [latest release](https://github.com/rajupp/talkies/releases/latest), and run, with your TV's address:
+   from the [latest release](https://github.com/rendlavenu/talkies/releases/latest), and run, with your TV's address:
    ```bash
    adb connect 192.168.1.20:5555
    adb -s 192.168.1.20:5555 install -r talkies.apk
@@ -131,7 +131,7 @@ Only *Wireless debugging* on your TV, or `adb connect` refused? See [Connect to 
 
 Open an AI coding assistant on a computer on the same Wi-Fi as the TV, do step 1 above on the TV, and say:
 
-> Install Talkies (github.com/rajupp/talkies) on my TV at 192.168.1.20 from its latest release APK, and grant it
+> Install Talkies (github.com/rendlavenu/talkies) on my TV at 192.168.1.20 from its latest release APK, and grant it
 > WRITE_SECURE_SETTINGS. Ask me before changing anything else.
 
 Then do the [First-time setup](#first-time-setup) on the TV.
@@ -186,7 +186,7 @@ What people have told us, besides the OnePlus TV it's made on. Yours isn't here,
 |---|---|
 | OnePlus TV (Google TV, Android 11) | Everything; it's built and tested on one. |
 | Google TV Streamer (Android 14) | Works. The Accessibility switch needs [one `adb` command](#first-time-setup); Inputs shows only Live TV and there's no Screensaver button, since the Streamer allows neither. |
-| NVIDIA SHIELD (Android 11) | Installs from the release APK ([#2](https://github.com/rajupp/talkies/issues/2)); a SHIELD TV Pro runs it as its main home screen. |
+| NVIDIA SHIELD (Android 11) | Installs from the release APK ([#2](https://github.com/rendlavenu/talkies/issues/2)); a SHIELD TV Pro runs it as its main home screen. |
 | Fire TV Cube (3rd gen, Fire OS 7, Android 9) | Runs, but can't be the real home screen: Fire OS keeps Amazon's launcher and doesn't pass Home to apps. With the Home button service on, Home shows Amazon's home first and Talkies comes back about 5 seconds later. The Accessibility and Notification access switches need [`adb`](#first-time-setup). From Dhananjay's testing. |
 | Xiaomi Mi Box S | Holding Home opens Google TV's dashboard since 1.2.5. |
 | Sony (Google TV) | Sound output opens Display & sound, where Audio output picks the speakers. |
@@ -268,14 +268,14 @@ Home again. From a computer with the source, `./restore.sh` also turns back on a
 **Everything else** (every screen, setting and remote button): the [Talkies guide](docs/guide.md). What changed in
 each version: [CHANGELOG.md](CHANGELOG.md).
 
-**Still stuck, or have an idea?** Ask or suggest it in [Discussions](https://github.com/rajupp/talkies/discussions).
-[Issues](https://github.com/rajupp/talkies/issues) are for bugs: include your TV, Android version and Talkies version.
+**Still stuck, or have an idea?** Ask or suggest it in [Discussions](https://github.com/rendlavenu/talkies/discussions).
+[Issues](https://github.com/rendlavenu/talkies/issues) are for bugs: include your TV, Android version and Talkies version.
 
 ## Support Talkies
 
 Talkies is free, with no ads or tracking, and built in my spare time. If it's made your TV nicer, you can
 [buy me a popcorn 🍿](https://buymeacoffee.com/rajupp); it all goes back into Talkies. Stars, bug reports and ideas in
-[Discussions](https://github.com/rajupp/talkies/discussions) help just as much.
+[Discussions](https://github.com/rendlavenu/talkies/discussions) help just as much.
 
 ## Credits
 
