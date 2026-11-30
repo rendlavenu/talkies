@@ -1655,7 +1655,13 @@ public class HomeActivity extends Activity {
         if (flagUrl != null && !flagUrl.isEmpty()) {
             background.execute(() -> {
                 File f = WatchNext.cached(this, new File(getExternalFilesDir(null), "cricket/flags"), flagUrl, 64);
-                Bitmap b = f == null ? null : BitmapFactory.decodeFile(f.getPath());
+                Bitmap decoded = null;
+                if (f != null && f.isFile()) {
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inPreferredConfig = Bitmap.Config.RGB_565;
+                    decoded = BitmapFactory.decodeFile(f.getPath(), o);
+                }
+                final Bitmap b = decoded;
                 if (b != null) runOnUiThread(() -> { flag.setBackground(null); flag.setImageBitmap(b); });
             });
         }
@@ -5772,6 +5778,7 @@ public class HomeActivity extends Activity {
                         while (o.outWidth / (sample * 2) >= cards.cardWidth()) sample *= 2;
                         o = new BitmapFactory.Options();
                         o.inSampleSize = sample;
+                        o.inPreferredConfig = Bitmap.Config.RGB_565;
                         still = BitmapFactory.decodeFile(e.still.getPath(), o);
                     }
                     Drawable d = artOf(e.pkg, found.get(i));
@@ -6401,6 +6408,15 @@ public class HomeActivity extends Activity {
             try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) { }
             netCallback = null;
         }
+
+        // Background memory purge: Talkies is completely out of sight.
+        // 1. Evict decoded bitmap LRU cache from native heap
+        Pictures.clear();
+        // 2. Notify system UI/graphics pipeline that Talkies is hidden
+        onTrimMemory(TRIM_MEMORY_UI_HIDDEN);
+        // 3. Prompt GC to finalize and unmap native Skia bitmaps & dirty pages
+        System.gc();
+        System.runFinalization();
     }
 
     @Override

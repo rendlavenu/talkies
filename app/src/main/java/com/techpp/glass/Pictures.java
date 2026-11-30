@@ -20,7 +20,7 @@ final class Pictures {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final LruCache<String, Bitmap> DECODED = new LruCache<String, Bitmap>(
-            (int) Math.min(24L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)) {
+            (int) Math.min(12L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 12)) {
         @Override protected int sizeOf(String key, Bitmap b) { return b.getAllocationByteCount(); }
     };
     private static final ExecutorService DECODERS = Executors.newFixedThreadPool(2, job -> {
