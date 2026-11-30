@@ -353,7 +353,8 @@ public class HomeActivity extends Activity {
         root.post(() -> {
             focusDock(dockIdx);
             String open = getIntent().getStringExtra(RemoteKeys.EXTRA_OPEN);
-            if ("android.intent.action.ALL_APPS".equals(getIntent().getAction())) open = RemoteKeys.ALL_APPS;
+            if ("android.intent.action.ALL_APPS".equals(getIntent().getAction())
+                    || (getIntent().getCategories() != null && getIntent().getCategories().contains(Intent.CATEGORY_APP_CALCULATOR))) open = RemoteKeys.ALL_APPS;
             final String toOpen = open;
             openFromKey(toOpen);
         });
@@ -6627,7 +6628,8 @@ public class HomeActivity extends Activity {
         focusDock(dockIdx);
         // A remote button set to "Inputs" (Control Center → Remote keys).
         String open = intent.getStringExtra(RemoteKeys.EXTRA_OPEN);
-        if ("android.intent.action.ALL_APPS".equals(intent.getAction())) open = RemoteKeys.ALL_APPS;
+        if ("android.intent.action.ALL_APPS".equals(intent.getAction())
+                || (intent.getCategories() != null && intent.getCategories().contains(Intent.CATEGORY_APP_CALCULATOR))) open = RemoteKeys.ALL_APPS;
         if (open != null) {   // the menu places itself by the top icons: not while the page is still gliding back up to them
             pageSpring.snap(pageSpring.target);
             page.setTranslationY(-pageSpring.value);

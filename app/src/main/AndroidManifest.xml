@@ -85,6 +85,19 @@
         <!-- Android's installer's answer to an update (SelfUpdate). -->
         <receiver android:name=".SelfUpdate$Receiver" android:exported="false" />
 
+        <!-- Sony BRAVIA Keyboard Layout Provider for Hardware Key Overlays -->
+        <receiver
+            android:name=".KeyboardLayoutReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_KEYBOARD_OVERLAYS">
+            <intent-filter>
+                <action android:name="android.hardware.input.action.QUERY_KEYBOARD_LAYOUTS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.input.metadata.KEYBOARD_LAYOUTS"
+                android:resource="@xml/keyboard_layouts" />
+        </receiver>
+
         <activity
             android:name=".HomeActivity"
             android:exported="true"
@@ -111,6 +124,20 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        
+        <!-- Upstream Sony BRAVIA KCM Overlay Target (CleanYourTV pattern):
+             When KCM maps scan code 580 (KEY_APPSELECT) to CALCULATOR, Android dispatches
+             MAIN + APP_CALCULATOR, opening All Apps directly without AccessibilityService key filtering! -->
+        <activity-alias
+            android:name=".AppCalculatorAlias"
+            android:targetActivity=".HomeActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_CALCULATOR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Control Center: Turn off now / sleep timer (the "lock" action); typing a match into JioHotstar's search. -->
         <service

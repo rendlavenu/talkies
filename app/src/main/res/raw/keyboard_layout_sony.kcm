@@ -1,0 +1,7 @@
+# Sony BRAVIA Voice Remote (VRC 001) Layout Overlay
+# Remaps scan code 580 (KEY_APPSELECT) to CALCULATOR (dispatches Intent.CATEGORY_APP_CALCULATOR)
+# Preserves native C++ InputDispatcher 60Hz volume repeat without requiring an accessibility key filter.
+
+type OVERLAY
+
+map key 580 CALCULATOR

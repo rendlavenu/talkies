@@ -99,6 +99,7 @@ public class SleepService extends AccessibilityService {
     private BroadcastReceiver screenOn;
     private BroadcastReceiver volumeReceiver;
     private VolumeHoldController volumeController;
+    private GamepadPassthrough gamepadPassthrough;
     private Runnable volumeRepeat; // ArchitecturePolicy regression anchor
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -166,6 +167,10 @@ public class SleepService extends AccessibilityService {
         RemoteKeys.initSonyDefaults(this);
         findStockHomes();
         readHomeSetup();
+        if (gamepadPassthrough == null) {
+            gamepadPassthrough = new GamepadPassthrough(this);
+            gamepadPassthrough.start();
+        }
         updateKeyFilter();
         ServiceRepair.connected(this, SleepService.class);
         if (ScoreCard.pinnedId(this) != null) scoreChanged(null);
@@ -519,6 +524,10 @@ public class SleepService extends AccessibilityService {
 
     /** Watches the buttons while remote keys are on, the sleep warning is up, or a button is being chosen. */
     private void updateKeyFilter() {
+        if (gamepadPassthrough != null && warning == null && learning == null) {
+            gamepadPassthrough.evaluate();
+            return;
+        }
         boolean want = watchButtons(this) || warning != null || learning != null;
         android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
         if (info == null) return;
@@ -622,6 +631,10 @@ public class SleepService extends AccessibilityService {
         // Unbound while still running: you switched it off, so don't put it back (a force stop never gets here).
         ServiceRepair.disconnected(this, SleepService.class);
         cancelVolumeRepeat();
+        if (gamepadPassthrough != null) {
+            gamepadPassthrough.stop();
+            gamepadPassthrough = null;
+        }
         hideWarning();
         if (scoreCard != null) {
             scoreCard.close();
@@ -641,6 +654,10 @@ public class SleepService extends AccessibilityService {
 
     @Override public void onDestroy() {
         cancelVolumeRepeat();
+        if (gamepadPassthrough != null) {
+            gamepadPassthrough.stop();
+            gamepadPassthrough = null;
+        }
         hideWarning();
         if (scoreCard != null) {
             scoreCard.close();
