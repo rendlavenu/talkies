@@ -46,6 +46,7 @@
                 <TextView android:id="@+id/tab_recent" style="@style/TabText" android:text="Continue" />
                 <TextView android:id="@+id/tab_trending" style="@style/TabText" android:layout_marginStart="2dp" android:text="Trending" />
                 <TextView android:id="@+id/tab_india" style="@style/TabText" android:layout_marginStart="2dp" android:text="New in India" />
+                <TextView android:id="@+id/tab_search" style="@style/TabText" android:layout_marginStart="2dp" android:text="Search" />
             </LinearLayout>
 
             <!-- Only while there are no picks to show: why (no TMDB key yet, or offline) -->

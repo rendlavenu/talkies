@@ -59,7 +59,7 @@ final class Trending {
     /** Bump when picks.json changes shape; the next home screen refreshes right away. */
     private static final int CACHE_VERSION = 10;
     /** YouTube on Android TV, Fire TV, then the phone app, for the trailers when no streaming app is installed. */
-    private static final String[] YOUTUBE = {"com.google.android.youtube.tv", "com.amazon.firetv.youtube", "com.google.android.youtube"};
+    private static final String[] YOUTUBE = {"org.smarttube.beta", "com.google.android.youtube.tv", "com.amazon.firetv.youtube", "com.google.android.youtube"};
     /** For one refresh: no streaming app matched, so picks are trailers in this YouTube app. */
     private String elsewhere;
     /** TMDB genre ids → names, fetched once per refresh. */
@@ -860,6 +860,164 @@ final class Trending {
     void close() {
         cachedPicks = null;
         worker.shutdownNow();
+    }
+
+    String installedYoutube() {
+        for (String y : YOUTUBE) if (installed(y)) return y;
+        return null;
+    }
+
+    /**
+     * Searches TMDB and installed streaming apps for matching movies, series, or video content.
+     * Always calls back on the main thread.
+     */
+    void search(String query, java.util.function.Consumer<List<Pick>> callback) {
+        if (query == null || query.trim().isEmpty()) {
+            main.post(() -> callback.accept(new ArrayList<>()));
+            return;
+        }
+        final String q = query.trim();
+        worker.execute(() -> {
+            List<Pick> out = new ArrayList<>();
+            String yt = installedYoutube();
+            String key = key();
+            try {
+                if (key != null) {
+                    String enc = java.net.URLEncoder.encode(q, "UTF-8");
+                    JSONObject res = get(key, "/search/multi?query=" + enc + "&include_adult=false&language=en-US");
+                    JSONArray results = res.optJSONArray("results");
+                    if (results != null) {
+                        Map<String, String[]> apps = installedByName();
+                        String reg = Region.country(ctx);
+                        for (int i = 0; i < results.length() && out.size() < 12; i++) {
+                            JSONObject o = results.getJSONObject(i);
+                            String mediaType = o.optString("media_type", "");
+                            if (!"movie".equals(mediaType) && !"tv".equals(mediaType)) continue;
+                            int id = o.getInt("id");
+                            String kind = mediaType;
+                            String lang = o.optString("original_language", "");
+                            String backdrop = o.optString("backdrop_path", "");
+                            String poster = o.optString("poster_path", "");
+                            JSONObject details = null;
+                            try {
+                                details = get(key, "/" + kind + "/" + id + "?append_to_response=videos,watch/providers&include_video_language=en,null"
+                                        + (lang.matches("[a-z]{2}") ? "," + lang : ""));
+                            } catch (Exception e) {
+                                Log.w(TAG, "Search provider details failed for " + id + ": " + e);
+                            }
+                            String[] matchedApp = null;
+                            if (details != null) {
+                                JSONObject wp = details.optJSONObject("watch/providers");
+                                if (wp != null) {
+                                    JSONObject in = wp.optJSONObject("results");
+                                    JSONObject regObj = in != null ? in.optJSONObject(reg) : null;
+                                    JSONArray flat = regObj != null ? regObj.optJSONArray("flatrate") : null;
+                                    if (flat != null) {
+                                        for (int j = 0; j < flat.length(); j++) {
+                                            String provName = flat.getJSONObject(j).optString("provider_name", "");
+                                            String[] s = service(provName);
+                                            if (s != null && installed(s[1])) { matchedApp = s; break; }
+                                            if (s == null) {
+                                                String[] byN = byName(apps, provName);
+                                                if (byN != null) { matchedApp = byN; break; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Pick p = new Pick();
+                            p.id = id;
+                            p.kind = kind;
+                            p.tab = "search";
+                            p.lang = lang;
+                            p.title = o.optString(kind.equals("tv") ? "name" : "title", q);
+                            String rel = o.optString(kind.equals("tv") ? "first_air_date" : "release_date", "");
+                            String year = rel.length() >= 4 ? rel.substring(0, 4) : "";
+
+                            StringBuilder m = new StringBuilder(kind.equals("tv") ? "Series" : "Film");
+                            if (!year.isEmpty()) m.append(" · ").append(year);
+                            if (!p.lang.isEmpty() && !p.lang.equals("en") && !Region.language(p.lang).isEmpty()) {
+                                m.append(" · ").append(Region.language(p.lang));
+                            }
+
+                            if (matchedApp != null) {
+                                p.pkg = matchedApp[1];
+                                p.service = matchedApp[2];
+                                m.append(" · ").append(p.service);
+                                p.meta = m.toString();
+                            } else if (yt != null) {
+                                String tr = details != null ? trailer(details, lang) : null;
+                                p.pkg = yt;
+                                p.service = "SmartTube";
+                                m.append(" · Trailer on SmartTube");
+                                p.meta = m.toString();
+                                String trailerUrl = tr != null ? "https://www.youtube.com/watch?v=" + tr
+                                        : "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(p.title + " trailer");
+                                p.intentUri = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(trailerUrl))
+                                        .setPackage(yt).toUri(android.content.Intent.URI_INTENT_SCHEME);
+                            }
+                            if (!backdrop.isEmpty() && !backdrop.equals("null")) {
+                                p.image = new File(dir, "search_" + kind + "_" + p.id + "_w1280.jpg");
+                                p.backdropPath = backdrop;
+                            }
+                            if (!poster.isEmpty() && !poster.equals("null")) {
+                                p.poster = new File(dir, "search_" + kind + "_" + p.id + "_poster.jpg");
+                                p.posterPath = poster;
+                            }
+                            out.add(p);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "TMDB search error: " + e);
+            }
+
+            // Always provide YouTube/SmartTube search card for video queries and discovery
+            if (yt != null) {
+                Pick p = new Pick();
+                p.id = Math.abs(q.hashCode());
+                p.kind = "movie";
+                p.tab = "search";
+                p.title = q;
+                p.pkg = yt;
+                p.service = "SmartTube";
+                p.meta = "Search YouTube videos & tracks for \"" + q + "\"";
+                p.intentUri = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(q)))
+                        .setPackage(yt).toUri(android.content.Intent.URI_INTENT_SCHEME);
+                out.add(p);
+            }
+
+            // Concurrently download backdrop and poster images
+            ExecutorService pool = Executors.newFixedThreadPool(4);
+            List<java.util.concurrent.Future<?>> downloads = new ArrayList<>();
+            for (Pick p : out) {
+                if (p.backdropPath != null && p.image != null && !p.image.isFile()) {
+                    downloads.add(pool.submit(() -> {
+                        try {
+                            download(p.backdropPath.startsWith("http") ? p.backdropPath : BACKDROPS + p.backdropPath, p.image);
+                        } catch (Exception ignored) {
+                            p.image = null;
+                        }
+                    }));
+                }
+                if (p.posterPath != null && p.poster != null && !p.poster.isFile()) {
+                    downloads.add(pool.submit(() -> {
+                        try {
+                            download(p.posterPath.startsWith("http") ? p.posterPath : POSTERS + p.posterPath, p.poster);
+                        } catch (Exception ignored) {
+                            p.poster = null;
+                        }
+                    }));
+                }
+            }
+            for (java.util.concurrent.Future<?> f : downloads) {
+                try { f.get(); } catch (Exception ignored) {}
+            }
+            pool.shutdownNow();
+
+            main.post(() -> callback.accept(out));
+        });
     }
 
     private boolean installed(String pkg) {

@@ -86,8 +86,10 @@ public class HomeActivity extends Activity {
     // Where focus is.
     private static final int Z_TOP = 0, Z_TABS = 1, Z_PICKS = 2, Z_DOCK = 3, Z_GRID = 4, Z_MENU = 5, Z_CHAN = 6, Z_ALL = 7;
     private static final int P_CONTROL = 0, P_INPUTS = 1, P_WIFI = 2, P_SETTINGS = 3, P_BELL = 4;
-    private static final String[] TAB_IDS = {RecentStore.TAB, Trending.TRENDING, Trending.INDIA};
-    private static final int TAB_TRENDING = 1, MAX_CONTINUE = 16, MAX_YOUTUBE = 2, MAX_YOUTUBE_RECENT = 4;
+    private static final String[] TAB_IDS = {RecentStore.TAB, Trending.TRENDING, Trending.INDIA, "search"};
+    private static final int TAB_RECENT = 0, TAB_TRENDING = 1, TAB_INDIA = 2, TAB_SEARCH = 3;
+    private static final int REQ_VOICE_SEARCH = 1001;
+    private static final int MAX_CONTINUE = 16, MAX_YOUTUBE = 2, MAX_YOUTUBE_RECENT = 4;
     private static final long DAY_MS = 24 * 3600_000L;
     /** How many apps the dock holds (Talkies settings → Dock size); the tiles shrink or grow to fit. */
     private static final int[] DOCK_SIZES = {4, 5, 6, 7, 8, 9, 10};
@@ -163,7 +165,8 @@ public class HomeActivity extends Activity {
     private TextView score;
     private String weatherLine;
     private List<Trending.Pick> watchNextPicks = new ArrayList<>(), recentPicks = new ArrayList<>(),
-            trendPicks = new ArrayList<>(), indiaPicks = new ArrayList<>(), rowPicks = new ArrayList<>();
+            trendPicks = new ArrayList<>(), indiaPicks = new ArrayList<>(), searchPicks = new ArrayList<>(), rowPicks = new ArrayList<>();
+    private String lastSearchQuery;
     private int tabIdx = TAB_TRENDING;
     private long pickHour = -1;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
@@ -322,7 +325,7 @@ public class HomeActivity extends Activity {
         picksHint = findViewById(R.id.picks_hint);
         ring = findViewById(R.id.ring);
         ring.setStyle(focusStyle());
-        tabs = new TextView[]{findViewById(R.id.tab_recent), findViewById(R.id.tab_trending), findViewById(R.id.tab_india)};
+        tabs = new TextView[]{findViewById(R.id.tab_recent), findViewById(R.id.tab_trending), findViewById(R.id.tab_india), findViewById(R.id.tab_search)};
         icons = new ImageView[]{findViewById(R.id.icon_cc), findViewById(R.id.icon_inputs), findViewById(R.id.icon_wifi),
                 findViewById(R.id.icon_settings), findViewById(R.id.icon_bell)};
         Updates.setListener(this::onUpdates);
@@ -357,6 +360,8 @@ public class HomeActivity extends Activity {
                     || (getIntent().getCategories() != null && getIntent().getCategories().contains(Intent.CATEGORY_APP_CALCULATOR))) open = RemoteKeys.ALL_APPS;
             final String toOpen = open;
             openFromKey(toOpen);
+            String search = getIntent().getStringExtra("search");
+            if (search != null && !search.isEmpty()) performSearch(search);
         });
     }
 
@@ -487,12 +492,12 @@ public class HomeActivity extends Activity {
         }
         for (int i = 0; i < tabs.length; i++) {
             boolean selected = i == tabIdx, f = zone == Z_TABS && selected;
-            tabs[i].setVisibility(picksFor(i).isEmpty() ? View.GONE : View.VISIBLE);
+            tabs[i].setVisibility(i == TAB_SEARCH || !picksFor(i).isEmpty() ? View.VISIBLE : View.GONE);
             tabs[i].setTextColor(f ? theme.iconFocusFg : selected ? theme.text : theme.text2);
             tabs[i].setTypeface(Fonts.outfit(this, selected ? 600 : 400));
             tabs[i].setBackground(f ? rounded(theme.iconFocusBg, 0, 15) : null);
         }
-        credit.setVisibility(!forYou || tabIdx == 0 || rowPicks.isEmpty() ? View.GONE : View.VISIBLE);
+        credit.setVisibility(!forYou || tabIdx == 0 || tabIdx == TAB_SEARCH || rowPicks.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -500,9 +505,10 @@ public class HomeActivity extends Activity {
      * tabs and picks follow below them; hidden: just the clock, 1.6 times the size, with the dock below.
      */
     private void applyForYou() {
-        forYouHead.setVisibility(forYou ? View.VISIBLE : View.GONE);
+        boolean show = forYou || tabIdx == TAB_SEARCH;
+        forYouHead.setVisibility(show ? View.VISIBLE : View.GONE);
         info.setVisibility(View.GONE);
-        float k = forYou ? 1f : 1.6f;
+        float k = show ? 1f : 1.6f;
         bigWeather.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12 * k);
         weatherIcon();
         bigTime.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 42 * k);
@@ -514,7 +520,7 @@ public class HomeActivity extends Activity {
         rule.height = px(28 * k);
         rule.setMarginStart(px(16 * k));
         rule.setMarginEnd(px(16 * k));
-        ((ViewGroup.MarginLayoutParams) bigClock.getLayoutParams()).topMargin = px(forYou ? 26 : 34);
+        ((ViewGroup.MarginLayoutParams) bigClock.getLayoutParams()).topMargin = px(show ? 26 : 34);
         bigClock.requestLayout();
         styleTop();
     }
@@ -1752,7 +1758,9 @@ public class HomeActivity extends Activity {
         indiaPicks = trending.cached(Trending.INDIA);
     }
 
-    private List<Trending.Pick> picksFor(int t) { return t == 0 ? recentPicks : t == 1 ? trendPicks : indiaPicks; }
+    private List<Trending.Pick> picksFor(int t) {
+        return t == TAB_RECENT ? recentPicks : t == TAB_TRENDING ? trendPicks : t == TAB_INDIA ? indiaPicks : searchPicks;
+    }
 
     /**
      * Continue: what apps put on Android's Watch Next list (Netflix, Prime Video…, opening the right episode) plus what
@@ -1816,7 +1824,7 @@ public class HomeActivity extends Activity {
 
     private void buildPicksRow(int anchor) {
         pickHour = Trending.localHour();
-        if (!forYou) {
+        if (!forYou && tabIdx != TAB_SEARCH) {
             // Hidden: no cards (so focus skips the section), no pick behind the background.
             rowPicks = new ArrayList<>();
             picksRow.setItems(new ArrayList<>(), 0);
@@ -1826,10 +1834,10 @@ public class HomeActivity extends Activity {
             updateAmbient();
             return;
         }
-        if (picksFor(tabIdx).isEmpty()) {
+        if (picksFor(tabIdx).isEmpty() && tabIdx != TAB_SEARCH) {
             for (int t = 0; t < TAB_IDS.length; t++) if (!picksFor(t).isEmpty()) { tabIdx = t; break; }
         }
-        rowPicks = tabIdx == 0 ? picksFor(0) : rotated(picksFor(tabIdx));
+        rowPicks = (tabIdx == TAB_RECENT || tabIdx == TAB_SEARCH) ? picksFor(tabIdx) : rotated(picksFor(tabIdx));
         StringBuilder from = new StringBuilder();
         if (tabIdx == 0) for (Trending.Pick p : rowPicks) from.append(' ').append(p.pkg.substring(p.pkg.lastIndexOf('.') + 1));
         Log.i(TAG, "row " + TAB_IDS[tabIdx] + ": " + rowPicks.size() + " cards" + from);
@@ -1845,9 +1853,15 @@ public class HomeActivity extends Activity {
 
     /** Nothing to show yet: say why, rather than leave a gap. Without a TMDB key only Continue ever fills. */
     private void showPicksHint() {
-        boolean show = forYou && rowPicks.isEmpty();
+        boolean show = (forYou || tabIdx == TAB_SEARCH) && rowPicks.isEmpty();
         picksHint.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
+        if (tabIdx == TAB_SEARCH) {
+            picksHint.setText(lastSearchQuery == null
+                    ? "Press OK or the remote mic button to search movies, shows, and videos."
+                    : "No movies or shows found for \"" + lastSearchQuery + "\". Press OK to search again.");
+            return;
+        }
         boolean radar = Trending.RADAR.equals(trending.source());
         picksHint.setText(trending.source() == null
                 ? "Trending and new picks need a free TMDB key: Control Center → Talkies settings → Keys and location"
@@ -2193,12 +2207,12 @@ public class HomeActivity extends Activity {
     private void onPicks(List<Trending.Pick> all) {
         trendPicks = trending.cached(Trending.TRENDING);
         indiaPicks = trending.cached(Trending.INDIA);
-        if (zone != Z_PICKS && zone != Z_TABS) { tabIdx = TAB_TRENDING; buildPicksRow(0); } else styleTop();
+        if (zone != Z_PICKS && zone != Z_TABS && tabIdx != TAB_SEARCH) { tabIdx = TAB_TRENDING; buildPicksRow(0); } else styleTop();
     }
 
     /** The section opens on Trending; if it had to fall back (no picks yet), switch back once they exist. */
     private void backToTrending() {
-        if (!trendPicks.isEmpty() && (tabIdx != TAB_TRENDING || rowPicks.isEmpty()) && zone != Z_PICKS && zone != Z_TABS) {
+        if (!trendPicks.isEmpty() && (tabIdx != TAB_TRENDING || rowPicks.isEmpty()) && zone != Z_PICKS && zone != Z_TABS && tabIdx != TAB_SEARCH) {
             tabIdx = TAB_TRENDING;
             buildPicksRow(0);
         } else styleTop();
@@ -2604,7 +2618,7 @@ public class HomeActivity extends Activity {
     }
 
     private int nextTab(int t, int step) {
-        for (int i = t + step; i >= 0 && i < TAB_IDS.length; i += step) if (!picksFor(i).isEmpty()) return i;
+        for (int i = t + step; i >= 0 && i < TAB_IDS.length; i += step) if (i == TAB_SEARCH || !picksFor(i).isEmpty()) return i;
         return -1;
     }
 
@@ -2632,7 +2646,7 @@ public class HomeActivity extends Activity {
                 if (left && nextTab(tabIdx, -1) >= 0) focusTabs(nextTab(tabIdx, -1));
                 else if (right && nextTab(tabIdx, 1) >= 0) focusTabs(nextTab(tabIdx, 1));
                 else if (up) focusTop(iconIdx);
-                else if (down) focusPicks(picksRow.anchor());
+                else if (down) { if (hasPicks) focusPicks(picksRow.anchor()); else focusDock(dockIdx); }
                 break;
             case Z_PICKS:
                 if (left && picksRow.anchor() > 0) focusPicks(picksRow.anchor() - 1);
@@ -2735,7 +2749,8 @@ public class HomeActivity extends Activity {
                 else openTvSettings();
                 break;
             case Z_TABS:
-                focusPicks(picksRow.anchor());
+                if (tabIdx == TAB_SEARCH) promptSearch();
+                else focusPicks(picksRow.anchor());
                 break;
             case Z_PICKS:
                 openPick(rowPicks.get(picksRow.anchor()));
@@ -2807,7 +2822,12 @@ public class HomeActivity extends Activity {
             menuOpener = opener;
             if (zone == Z_MENU) focusMenu(Math.min((Integer) parent[1], menuItems.size() - 1));
         } else if (zone == Z_MENU) closeMenu();
-        else if (zone != Z_DOCK) focusDock(dockIdx);
+        else if (tabIdx == TAB_SEARCH) {
+            tabIdx = TAB_TRENDING;
+            applyForYou();
+            buildPicksRow(0);
+            focusDock(dockIdx);
+        } else if (zone != Z_DOCK) focusDock(dockIdx);
     }
 
     /**
@@ -6525,8 +6545,80 @@ public class HomeActivity extends Activity {
     private int pressedHere;
     private boolean voiceSearchTriggered;
 
+    private boolean isVoicePackageAvailable(String pkg) {
+        try {
+            return getPackageManager().getApplicationInfo(pkg, 0).enabled;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     boolean openVoiceSearch() {
-        return RemoteKeys.openVoiceSearch(this);
+        Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search movies & shows...");
+        if (isVoicePackageAvailable("com.google.android.katniss")) {
+            intent.setPackage("com.google.android.katniss");
+        } else if (isVoicePackageAvailable("com.google.android.tts")) {
+            intent.setPackage("com.google.android.tts");
+        }
+        try {
+            startActivityForResult(intent, REQ_VOICE_SEARCH);
+            return true;
+        } catch (Exception e) {
+            askSearchQuery();
+            return false;
+        }
+    }
+
+    private void promptSearch() {
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Search Movies & Shows")
+                .setItems(new CharSequence[]{"🎤  Speak (Voice Search)", "⌨️  Type Title"}, (dialog, which) -> {
+                    if (which == 0) openVoiceSearch();
+                    else askSearchQuery();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void askSearchQuery() {
+        askText("Search Movies & Shows", "Enter title or query to search TMDB & streaming apps:",
+                lastSearchQuery, false, false, this::performSearch);
+    }
+
+    private void performSearch(String query) {
+        if (query == null || query.trim().isEmpty()) return;
+        final String q = query.trim();
+        lastSearchQuery = q;
+        tabIdx = TAB_SEARCH;
+        applyForYou();
+        if (tabs != null && tabs.length > TAB_SEARCH && tabs[TAB_SEARCH] != null) {
+            tabs[TAB_SEARCH].setText("Search: " + q);
+        }
+        Toast.makeText(this, "Searching for \"" + q + "\"...", Toast.LENGTH_SHORT).show();
+        trending.search(q, results -> {
+            searchPicks.clear();
+            searchPicks.addAll(results);
+            if (tabIdx == TAB_SEARCH) {
+                applyForYou();
+                buildPicksRow(0);
+                if (!searchPicks.isEmpty()) {
+                    focusPicks(0);
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_VOICE_SEARCH && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> matches = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (matches != null && !matches.isEmpty()) {
+                performSearch(matches.get(0));
+            }
+        }
     }
 
     @Override
@@ -6630,7 +6722,7 @@ public class HomeActivity extends Activity {
         }
         endMove(false);
         loadWallpaper();
-        if (tabIdx != TAB_TRENDING && !picksFor(TAB_TRENDING).isEmpty()) {
+        if (tabIdx != TAB_TRENDING && !picksFor(TAB_TRENDING).isEmpty() && intent.getStringExtra("search") == null) {
             tabIdx = TAB_TRENDING;
             buildPicksRow(0);
         }
@@ -6649,5 +6741,7 @@ public class HomeActivity extends Activity {
         }
         final String toOpen = open;
         if (toOpen != null) root.post(() -> openFromKey(toOpen));
+        String search = intent.getStringExtra("search");
+        if (search != null && !search.isEmpty()) root.post(() -> performSearch(search));
     }
 }
