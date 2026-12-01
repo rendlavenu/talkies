@@ -125,12 +125,21 @@ class TVSmokeTester:
         self.record_result("Accessibility Key Filter Contract", passed, details)
 
     def verify_home_activity_resolution(self):
-        self.log("HOME", "Verifying default Android TV home launcher resolution...")
+        self.log("HOME", "Verifying Android TV home launcher & SleepService redirect...")
         code, out = self.run_adb(
             "shell cmd package resolve-activity --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
         )
-        passed = HOME_ACTIVITY in out or f"{PACKAGE}.HomeActivity" in out
-        matched_pkg = "Talkies HomeActivity (isDefault=true)" if passed else "Unknown or hijacked launcher"
+        direct = HOME_ACTIVITY in out or f"{PACKAGE}.HomeActivity" in out
+        if direct:
+            passed = True
+            matched_pkg = "Talkies HomeActivity (isDefault=true)"
+        elif "com.google.android.apps.tv.launcherx" in out:
+            _, a11y = self.run_adb("shell settings get secure enabled_accessibility_services")
+            passed = f"{PACKAGE}/.SleepService" in a11y
+            matched_pkg = "Talkies via SleepService redirect (launcherx enabled for Assistant)" if passed else "launcherx active without SleepService"
+        else:
+            passed = False
+            matched_pkg = "Unknown or hijacked launcher"
         self.record_result("Default Home Activity Contract", passed, matched_pkg)
 
     def verify_app_calculator_alias(self):
