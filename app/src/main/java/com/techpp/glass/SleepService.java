@@ -690,15 +690,8 @@ public class SleepService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         CharSequence pkg = event.getPackageName();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
-            if (ASSISTANT.contentEquals(pkg) || "com.sony.dtv.assistantadapter".contentEquals(pkg)) {
-                // Open-source Projectivy / Button Mapper pattern:
-                // Dismiss the broken Google Assistant / Katniss overlay immediately and trigger Talkies search
-                performGlobalAction(GLOBAL_ACTION_BACK);
-                Intent voiceIntent = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
-                        .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.VOICE_SEARCH)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                startActivity(voiceIntent);
-                return;
+            if (ASSISTANT.contentEquals(pkg)) {
+                assistantAt = SystemClock.elapsedRealtime();
             } else if (stockPackages.contains(pkg.toString()) && event.getClassName() != null
                     && (stockHomes.contains(pkg + "/" + event.getClassName())
                         || event.getClassName().toString().endsWith("ProfileChooserActivity"))) {

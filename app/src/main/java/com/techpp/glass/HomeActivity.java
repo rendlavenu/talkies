@@ -2422,6 +2422,16 @@ public class HomeActivity extends Activity {
         followRing(260);
     }
 
+    private void openAllApps() {
+        if (!gridTiles.isEmpty()) {
+            focusGrid(0);
+        } else if (allTile != null) {
+            focusAllTile();
+        } else {
+            focusDock(0);
+        }
+    }
+
     private void focusAllTile() {
         zone = Z_ALL;
         scrollPage(0);
@@ -2487,12 +2497,8 @@ public class HomeActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if ((k == KeyEvent.KEYCODE_ALL_APPS || k == 178 || k == 206) && e.getAction() == KeyEvent.ACTION_UP) {
-            Log.i(TAG, "ALL_APPS key pressed, focusing grid");
-            if (allTile != null && zone != Z_ALL && zone != Z_GRID) {
-                focusAllTile();
-            } else {
-                focusGrid(0);
-            }
+            Log.i(TAG, "ALL_APPS key pressed, opening grid");
+            openAllApps();
             return true;
         }
 
@@ -4150,13 +4156,6 @@ public class HomeActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
-        if (req == REQ_AUDIO_PERM) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-                startVoiceSearch();
-            } else {
-                askSearchQuery();
-            }
-        }
         if (req == REQ_BLUETOOTH && Bluetooth.allowed(this)) openBluetooth();
         // The Wi-Fi name and Watch Next are read as Talkies starts: start again with them.
         if (req == REQ_SETUP && !permissionsMissing()) recreate();
@@ -4385,10 +4384,7 @@ public class HomeActivity extends Activity {
         else if (RemoteKeys.RESUME.equals(open)) resumeWatching();
         else if (RemoteKeys.VOICE_SEARCH.equals(open)) openVoiceSearch();
         else if (RemoteKeys.ALL_APPS.equals(open)) {
-            root.post(() -> {
-                if (allTile != null && zone != Z_ALL && zone != Z_GRID) focusAllTile();
-                else focusGrid(0);
-            });
+            root.post(this::openAllApps);
         }
     }
 
@@ -6462,7 +6458,6 @@ public class HomeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        stopVoiceSearch();
         try { unregisterReceiver(packageReceiver); } catch (RuntimeException ignored) { }
         if (weather != null) weather.close();
         if (cricket != null) cricket.close();
@@ -6561,118 +6556,34 @@ public class HomeActivity extends Activity {
         }
     }
 
-    private static final int REQ_AUDIO_PERM = 2002;
-    private android.speech.SpeechRecognizer speechRecognizer;
-    private android.app.AlertDialog voiceDialog;
-
     boolean openVoiceSearch() {
-        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+        Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search movies & shows...");
+        if (isVoicePackageAvailable("com.google.android.katniss")) {
+            intent.setPackage("com.google.android.katniss");
+        } else if (isVoicePackageAvailable("com.google.android.tts")) {
+            intent.setPackage("com.google.android.tts");
+        }
+        try {
+            startActivityForResult(intent, REQ_VOICE_SEARCH);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Voice search activity failed, opening text query: " + e);
             askSearchQuery();
-            return true;
+            return false;
         }
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_AUDIO_PERM);
-            return true;
-        }
-        startVoiceSearch();
-        return true;
     }
 
     private void promptSearch() {
-        openVoiceSearch();
-    }
-
-    private void startVoiceSearch() {
-        stopVoiceSearch();
-        try {
-            speechRecognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
-        } catch (Exception e) {
-            Log.w(TAG, "createSpeechRecognizer failed: " + e);
-            askSearchQuery();
-            return;
-        }
-
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("🎤 Listening...")
-                .setMessage("Speak movie or show title into remote mic...\nOr select \"Type\" to enter text.")
-                .setNegativeButton("Type instead", (d, w) -> {
-                    stopVoiceSearch();
-                    askSearchQuery();
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Search Movies & Shows")
+                .setItems(new CharSequence[]{"🎤  Speak (Voice Search)", "⌨️  Type Title"}, (dialog, which) -> {
+                    if (which == 0) openVoiceSearch();
+                    else askSearchQuery();
                 })
-                .setOnDismissListener(d -> stopVoiceSearch());
-        voiceDialog = b.show();
-
-        Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        intent.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-
-        speechRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle params) {
-                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("🎤 Listening... Speak now!");
-            }
-            @Override public void onBeginningOfSpeech() {
-                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("🎙️ Recording your voice...");
-            }
-            @Override public void onRmsChanged(float rmsdB) {}
-            @Override public void onBufferReceived(byte[] buffer) {}
-            @Override public void onEndOfSpeech() {
-                if (voiceDialog != null && voiceDialog.isShowing()) voiceDialog.setMessage("⚡ Processing speech...");
-            }
-            @Override public void onError(int error) {
-                Log.w(TAG, "SpeechRecognizer onError: " + error);
-                if (voiceDialog != null) {
-                    try { voiceDialog.dismiss(); } catch (Exception ignored) {}
-                    voiceDialog = null;
-                }
-                stopVoiceSearch();
-                // Gracefully fall back to on-screen keyboard text input dialog
-                askSearchQuery();
-            }
-            @Override public void onResults(Bundle results) {
-                if (voiceDialog != null) {
-                    try { voiceDialog.dismiss(); } catch (Exception ignored) {}
-                    voiceDialog = null;
-                }
-                stopVoiceSearch();
-                ArrayList<String> matches = results != null ? results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) : null;
-                if (matches != null && !matches.isEmpty() && !matches.get(0).trim().isEmpty()) {
-                    performSearch(matches.get(0).trim());
-                } else {
-                    askSearchQuery();
-                }
-            }
-            @Override public void onPartialResults(Bundle partialResults) {
-                ArrayList<String> matches = partialResults != null ? partialResults.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) : null;
-                if (matches != null && !matches.isEmpty() && voiceDialog != null && voiceDialog.isShowing()) {
-                    voiceDialog.setMessage("Recognizing: \"" + matches.get(0) + "\"...");
-                }
-            }
-            @Override public void onEvent(int eventType, Bundle params) {}
-        });
-
-        try {
-            speechRecognizer.startListening(intent);
-        } catch (Exception e) {
-            Log.w(TAG, "startListening failed: " + e);
-            if (voiceDialog != null) {
-                try { voiceDialog.dismiss(); } catch (Exception ignored) {}
-                voiceDialog = null;
-            }
-            stopVoiceSearch();
-            askSearchQuery();
-        }
-    }
-
-    private void stopVoiceSearch() {
-        if (speechRecognizer != null) {
-            try {
-                speechRecognizer.stopListening();
-                speechRecognizer.cancel();
-                speechRecognizer.destroy();
-            } catch (Exception ignored) {}
-            speechRecognizer = null;
-        }
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void askSearchQuery() {
