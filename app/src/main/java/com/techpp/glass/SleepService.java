@@ -69,7 +69,9 @@ public class SleepService extends AccessibilityService {
     private final java.util.Set<String> stockHomes = new java.util.HashSet<>();
     private final java.util.Set<String> stockPackages = new java.util.HashSet<>();
     private static final long ASSISTANT_GRACE_MS = 8_000, BOOT_WINDOW_MS = 2 * 60_000, REOPEN_GUARD_MS = 1_000;
-    private long assistantAt, openedAt, keyAt;
+    private long assistantAt, openedAt, keyAt, katnissQueryAt;
+    private String katnissQuery;
+    private boolean katnissVoicePlate, katnissHandled;
     private static final long HOLD_MS = 600, WAKE_DELAY_MS = 800;
     /** The held button's hold job, waiting for HOLD_MS; null once it ran or the button came up. */
     private Runnable holding;
@@ -689,24 +691,42 @@ public class SleepService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         CharSequence pkg = event.getPackageName();
-        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
+        int type = event.getEventType();
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
             if (ASSISTANT.contentEquals(pkg)) {
-                assistantAt = SystemClock.elapsedRealtime();
-            } else if (stockPackages.contains(pkg.toString()) && event.getClassName() != null
-                    && (stockHomes.contains(pkg + "/" + event.getClassName())
-                        || event.getClassName().toString().endsWith("ProfileChooserActivity"))) {
-                // A built-in launcher's home screen, or the "Choose an account" screen Google TV puts up when it starts.
                 long now = SystemClock.elapsedRealtime();
-                if (HomeState.inSettings) Log.i(TAG, "In the TV's settings, part of " + pkg + ": staying");
-                else if (now < powerOnUntil && keyAt < powerOnAt) {
-                    // The TV's launcher covered what power-on opened, with no button pressed since: open it again, once.
-                    powerOnUntil = 0;
-                    Log.i(TAG, pkg + " covered what power-on opened: opening it again");
-                    powerOn();
-                    powerOnUntil = 0;
-                } else if (SystemClock.elapsedRealtime() - assistantAt > ASSISTANT_GRACE_MS) openHome();
-                else assistantAt = SystemClock.elapsedRealtime();  // browsing the results: keep them
+                CharSequence cls = event.getClassName();
+                if (cls != null && cls.toString().contains("VoiceInputActivity")) {
+                    katnissVoicePlate = false;
+                } else if (now - assistantAt > 3000 || (cls != null && (cls.toString().contains("VoicePlate") || cls.toString().contains("Voiceless")))) {
+                    katnissVoicePlate = true;
+                    katnissQuery = null;
+                    katnissHandled = false;
+                }
+                assistantAt = now;
+            } else {
+                if (katnissVoicePlate && !katnissHandled && katnissQuery != null && SystemClock.elapsedRealtime() - katnissQueryAt < 5000) {
+                    triggerTalkiesSearchFromKatniss(false);
+                }
+                if (stockPackages.contains(pkg.toString()) && event.getClassName() != null
+                        && (stockHomes.contains(pkg + "/" + event.getClassName())
+                            || event.getClassName().toString().endsWith("ProfileChooserActivity"))) {
+                    // A built-in launcher's home screen, or the "Choose an account" screen Google TV puts up when it starts.
+                    long now = SystemClock.elapsedRealtime();
+                    if (HomeState.inSettings) Log.i(TAG, "In the TV's settings, part of " + pkg + ": staying");
+                    else if (now < powerOnUntil && keyAt < powerOnAt) {
+                        // The TV's launcher covered what power-on opened, with no button pressed since: open it again, once.
+                        powerOnUntil = 0;
+                        Log.i(TAG, pkg + " covered what power-on opened: opening it again");
+                        powerOn();
+                        powerOnUntil = 0;
+                    } else if (SystemClock.elapsedRealtime() - assistantAt > ASSISTANT_GRACE_MS) openHome();
+                    else assistantAt = SystemClock.elapsedRealtime();  // browsing the results: keep them
+                }
             }
+        }
+        if (pkg != null && ASSISTANT.contentEquals(pkg) && katnissVoicePlate && !katnissHandled) {
+            inspectKatnissVoicePlate(event);
         }
         String text = pendingSearch;
         if (text == null) return;
@@ -732,6 +752,73 @@ public class SleepService extends AccessibilityService {
             }
             root.recycle();
         }
+    }
+
+    private void inspectKatnissVoicePlate(AccessibilityEvent event) {
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        if (event.getText() != null) {
+            for (CharSequence cs : event.getText()) {
+                if (cs != null && cs.length() > 0) texts.add(cs.toString().trim());
+            }
+        }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root != null) {
+            try {
+                if (ASSISTANT.contentEquals(root.getPackageName())) {
+                    collectTexts(root, texts);
+                }
+            } finally {
+                root.recycle();
+            }
+        }
+        for (String s : texts) {
+            String low = s.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains("having a problem") || low.contains("failed to process")
+                    || low.contains("something went wrong") || low.contains("there was a glitch")
+                    || low.contains("can't reach") || low.contains("try again") || low.contains("unable to")) {
+                if (katnissQuery != null && !katnissQuery.isEmpty()) {
+                    triggerTalkiesSearchFromKatniss(true);
+                    return;
+                }
+                continue;
+            }
+            if (low.startsWith("listening") || low.startsWith("speak") || low.startsWith("try saying")
+                    || low.contains("google assistant") || low.equals("loading...") || low.equals("...")) {
+                continue;
+            }
+            if (s.length() >= 2 && s.length() <= 80 && !s.equals(katnissQuery)) {
+                katnissQuery = s;
+                katnissQueryAt = SystemClock.elapsedRealtime();
+                Log.i(TAG, "Captured Katniss voice query: " + s);
+            }
+        }
+    }
+
+    private void collectTexts(AccessibilityNodeInfo node, java.util.List<String> out) {
+        if (node == null) return;
+        CharSequence t = node.getText();
+        if (t != null && t.length() > 0) out.add(t.toString().trim());
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo c = node.getChild(i);
+            if (c != null) {
+                collectTexts(c, out);
+                c.recycle();
+            }
+        }
+    }
+
+    private void triggerTalkiesSearchFromKatniss(boolean dismissBack) {
+        if (katnissHandled || katnissQuery == null || katnissQuery.isEmpty()) return;
+        String q = katnissQuery;
+        katnissHandled = true;
+        katnissVoicePlate = false;
+        katnissQuery = null;
+        Log.i(TAG, "Forwarding Katniss voice query to Talkies: " + q);
+        if (dismissBack) performGlobalAction(GLOBAL_ACTION_BACK);
+        Intent searchIntent = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
+                .putExtra("search", q)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        startActivity(searchIntent);
     }
 
     @Override public void onInterrupt() {
