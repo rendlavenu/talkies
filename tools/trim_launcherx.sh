@@ -34,6 +34,15 @@ adb -s "$TV_HOST" shell "settings put secure voice_interaction_service $KATNISS/
 echo "Stopping idle $PKG processes (reclaims ZRAM/RAM immediately)..."
 adb -s "$TV_HOST" shell "am force-stop $PKG"
 
+echo "Restricting Airtel Xstream (tv.airtel.xstream.tvapp) background execution..."
+for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND WAKE_LOCK START_FOREGROUND; do
+    adb -s "$TV_HOST" shell "cmd appops set tv.airtel.xstream.tvapp $op ignore" 2>/dev/null || true
+done
+adb -s "$TV_HOST" shell "am set-standby-bucket tv.airtel.xstream.tvapp restricted" 2>/dev/null || true
+
+echo "Disabling Sony AirPlay daemon (com.sony.dtv.airplayapp)..."
+adb -s "$TV_HOST" shell "pm disable-user --user 0 com.sony.dtv.airplayapp" >/dev/null 2>&1 || true
+
 echo ""
 echo "=== Verification ==="
 echo "Active $PKG processes (should be empty):"
