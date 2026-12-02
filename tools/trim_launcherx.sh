@@ -43,6 +43,12 @@ adb -s "$TV_HOST" shell "am set-standby-bucket tv.airtel.xstream.tvapp restricte
 echo "Disabling Sony AirPlay daemon (com.sony.dtv.airplayapp)..."
 adb -s "$TV_HOST" shell "pm disable-user --user 0 com.sony.dtv.airplayapp" >/dev/null 2>&1 || true
 
+echo "Restricting Google Play Store (com.android.vending) background execution..."
+for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND WAKE_LOCK START_FOREGROUND; do
+    adb -s "$TV_HOST" shell "cmd appops set com.android.vending $op ignore" 2>/dev/null || true
+done
+adb -s "$TV_HOST" shell "am set-standby-bucket com.android.vending restricted; am force-stop com.android.vending" 2>/dev/null || true
+
 echo ""
 echo "=== Verification ==="
 echo "Active $PKG processes (should be empty):"
