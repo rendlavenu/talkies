@@ -2496,7 +2496,12 @@ public class HomeActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
-        if ((k == KeyEvent.KEYCODE_ALL_APPS || k == 178 || k == 206) && e.getAction() == KeyEvent.ACTION_UP) {
+        if (k == KeyEvent.KEYCODE_TV_INPUT && e.getAction() == KeyEvent.ACTION_UP) {
+            Log.i(TAG, "TV_INPUT key pressed, opening Inputs");
+            openInputs();
+            return true;
+        }
+        if ((k == KeyEvent.KEYCODE_ALL_APPS || k == 206) && e.getAction() == KeyEvent.ACTION_UP) {
             Log.i(TAG, "ALL_APPS key pressed, opening grid");
             openAllApps();
             return true;

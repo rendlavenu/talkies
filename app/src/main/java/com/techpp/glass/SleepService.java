@@ -232,8 +232,19 @@ public class SleepService extends AccessibilityService {
             return true;
         }
 
-        // 2. Hardware "APPS" key on Sony / Android TV remotes (keycodes 178, 284, 206)
-        if (code == KeyEvent.KEYCODE_ALL_APPS || code == 178 || code == 206) {
+        // 2. Hardware "INPUT" key on Sony remotes (keycode 178 = KEYCODE_TV_INPUT) -> open Inputs menu
+        if (code == KeyEvent.KEYCODE_TV_INPUT) {
+            if (up) {
+                Intent inputsIntent = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
+                        .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.INPUTS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(inputsIntent);
+            }
+            return true;
+        }
+
+        // 3. Hardware "APPS" key on Sony / Android TV remotes (KEYCODE_ALL_APPS, 206)
+        if (code == KeyEvent.KEYCODE_ALL_APPS || code == 206) {
             if (up) {
                 Intent allApps = new Intent(Intent.ACTION_MAIN).setClass(this, HomeActivity.class)
                         .putExtra(RemoteKeys.EXTRA_OPEN, RemoteKeys.ALL_APPS)
