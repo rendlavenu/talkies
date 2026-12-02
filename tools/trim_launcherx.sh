@@ -43,11 +43,40 @@ adb -s "$TV_HOST" shell "am set-standby-bucket tv.airtel.xstream.tvapp restricte
 echo "Disabling Sony AirPlay daemon (com.sony.dtv.airplayapp)..."
 adb -s "$TV_HOST" shell "pm disable-user --user 0 com.sony.dtv.airplayapp" >/dev/null 2>&1 || true
 
-echo "Restricting Google Play Store (com.android.vending) background execution..."
-for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND WAKE_LOCK START_FOREGROUND; do
-    adb -s "$TV_HOST" shell "cmd appops set com.android.vending $op ignore" 2>/dev/null || true
+echo "Restricting Google Play Store (com.android.vending) & OTT apps background execution..."
+for pkg in \
+    com.android.vending \
+    in.startv.hotstar \
+    com.sonyliv \
+    com.jio.media.stb.ondemand \
+    tv.airtel.xstream.tvapp \
+    ahaflix.tv \
+    com.suntv.sunnxt
+do
+    for op in RUN_IN_BACKGROUND RUN_ANY_IN_BACKGROUND WAKE_LOCK START_FOREGROUND; do
+        adb -s "$TV_HOST" shell "cmd appops set $pkg $op ignore" 2>/dev/null || true
+    done
+    adb -s "$TV_HOST" shell "am set-standby-bucket $pkg restricted; am force-stop $pkg" 2>/dev/null || true
 done
-adb -s "$TV_HOST" shell "am set-standby-bucket com.android.vending restricted; am force-stop com.android.vending" 2>/dev/null || true
+
+echo "Disabling safe unused Google/Sony packages (keeping com.google.android.tts for voice)..."
+for pkg in \
+    com.google.android.marvin.talkback \
+    com.google.android.syncadapters.calendar \
+    com.google.android.partnersetup \
+    com.google.android.onetimeinitializer \
+    com.sony.dtv.homekit \
+    com.sony.dtv.helpguidecontents \
+    com.sony.dtv.smarthelp \
+    com.sony.dtv.customersupport \
+    com.sony.dtv.ecodashboard \
+    com.sony.dtv.eulaviewer \
+    com.sony.dtv.privacypolicy \
+    com.sony.dtv.softwarelicense \
+    com.sony.dtv.osat.music
+do
+    adb -s "$TV_HOST" shell "pm disable-user --user 0 $pkg" >/dev/null 2>&1 || true
+done
 
 echo ""
 echo "=== Verification ==="
